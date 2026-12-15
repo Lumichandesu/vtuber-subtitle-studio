@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { Mic, MicOff, RefreshCw, Sparkles, Zap } from 'lucide-react';
 import type { AudioDevice, SttMode } from '../hooks/useAudioRecorder';
 import type { SubtitlePayload } from '../../src-server/types/schema';
@@ -6,14 +6,14 @@ import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import type { AppEdition } from '../App';
 import { PanelHeader, ProChip } from './ui';
+import { meterPercent as toMeterPercent, type LevelStore } from '../hooks/levelStore';
 
 interface MicTestStudioProps {
   isRecording: boolean;
   devices: AudioDevice[];
   selectedDeviceId: string;
   onSelectDevice: (id: string) => void;
-  volumeLevel: number;
-  isSpeaking: boolean;
+  levelStore: LevelStore;
   vadThreshold: number;
   liveLatencyMs: number;
   uiLang: UILang;
@@ -36,8 +36,7 @@ export const MicTestStudio: React.FC<MicTestStudioProps> = ({
   devices,
   selectedDeviceId,
   onSelectDevice,
-  volumeLevel,
-  isSpeaking,
+  levelStore,
   vadThreshold,
   liveLatencyMs,
   uiLang,
@@ -53,9 +52,6 @@ export const MicTestStudio: React.FC<MicTestStudioProps> = ({
   latestSubtitle,
 }) => {
   const t = UI_TRANSLATIONS[uiLang];
-  const meterPercent = Math.min(100, Math.max(0, volumeLevel * 350));
-  const thresholdPercent = Math.min(100, vadThreshold * 350);
-  const gateOpen = meterPercent > thresholdPercent;
 
   const handleQualityModeClick = () => {
     if (edition === 'free') {
@@ -108,39 +104,7 @@ export const MicTestStudio: React.FC<MicTestStudioProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between min-h-[26px]">
-            <span className="field-label">{t.vuLevel}</span>
-            <span className="flex items-center gap-2 text-xs text-muted tabular-nums">
-              <span
-                className={`chip chip-pink ${isSpeaking ? 'talk-pulse' : 'invisible'}`}
-                aria-hidden={!isSpeaking}
-              >
-                {t.talkingBadge}
-              </span>
-              <span className="inline-block min-w-[4ch] text-right">{Math.round(meterPercent)}%</span>
-              <span className={gateOpen ? 'text-ok font-medium' : ''}>{gateOpen ? t.gateOpen : t.gateClosed}</span>
-            </span>
-          </div>
-          <div
-            className="relative h-3.5 mt-[11px] rounded-full bg-sunken border border-line overflow-hidden"
-            role="meter"
-            aria-label={t.vuLevel}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(meterPercent)}
-          >
-            <div
-              className={`absolute inset-y-0 left-0 transition-[width] duration-75 ${
-                meterPercent > 75 ? 'bg-ypink' : gateOpen ? 'bg-yblue' : 'bg-line-strong'
-              }`}
-              style={{ width: `${meterPercent}%` }}
-            />
-            <div
-              className="absolute inset-y-0 w-[3px] bg-ink"
-              style={{ left: `${thresholdPercent}%` }}
-              title="Noise gate"
-            />
-          </div>
+          <LevelMeter store={levelStore} vadThreshold={vadThreshold} t={t} />
         </div>
       </div>
 
@@ -212,5 +176,49 @@ export const MicTestStudio: React.FC<MicTestStudioProps> = ({
         )}
       </div>
     </section>
+  );
+};
+
+/** The VU meter. It alone follows the mic level, so the rest of the studio stays still while you talk. */
+export const LevelMeter: React.FC<{ store: LevelStore; vadThreshold: number; t: (typeof UI_TRANSLATIONS)[UILang] }> = ({ store, vadThreshold, t }) => {
+  const { percent: meterPercent, speaking: isSpeaking } = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const thresholdPercent = toMeterPercent(vadThreshold);
+  const gateOpen = meterPercent > thresholdPercent;
+  return (
+    <>
+      <div className="flex items-center justify-between min-h-[26px]">
+        <span className="field-label">{t.vuLevel}</span>
+        <span className="flex items-center gap-2 text-xs text-muted tabular-nums">
+          <span
+            className={`chip chip-pink ${isSpeaking ? 'talk-pulse' : 'invisible'}`}
+            aria-hidden={!isSpeaking}
+          >
+            {t.talkingBadge}
+          </span>
+          <span className="inline-block min-w-[4ch] text-right">{Math.round(meterPercent)}%</span>
+          <span className={gateOpen ? 'text-ok font-medium' : ''}>{gateOpen ? t.gateOpen : t.gateClosed}</span>
+        </span>
+      </div>
+      <div
+        className="relative h-3.5 mt-[11px] rounded-full bg-sunken border border-line overflow-hidden"
+        role="meter"
+        aria-label={t.vuLevel}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(meterPercent)}
+      >
+        <div
+          className={`absolute inset-y-0 left-0 transition-[width] duration-75 ${
+            meterPercent > 75 ? 'bg-ypink' : gateOpen ? 'bg-yblue' : 'bg-line-strong'
+          }`}
+          style={{ width: `${meterPercent}%` }}
+        />
+        <div
+          className="absolute inset-y-0 w-[3px] bg-ink"
+          style={{ left: `${thresholdPercent}%` }}
+          title="Noise gate"
+        />
+      </div>
+    </>
   );
 };
