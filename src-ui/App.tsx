@@ -96,8 +96,7 @@ export const App: React.FC = () => {
     devices,
     selectedDeviceId,
     setSelectedDeviceId,
-    volumeLevel,
-    isSpeaking,
+    levelStore,
     startRecording,
     stopRecording,
     refreshDevices,
@@ -204,8 +203,7 @@ export const App: React.FC = () => {
                 devices={devices}
                 selectedDeviceId={selectedDeviceId}
                 onSelectDevice={setSelectedDeviceId}
-                volumeLevel={volumeLevel}
-                isSpeaking={isSpeaking}
+                levelStore={levelStore}
                 vadThreshold={0.010}
                 liveLatencyMs={liveLatencyMs}
                 uiLang={uiLang}
