@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useServerSync } from './hooks/useServerSync';
 import { useAudioRecorder, type SttMode } from './hooks/useAudioRecorder';
 import { MinimalAnimeHeader } from './components/MinimalAnimeHeader';
@@ -8,8 +8,9 @@ import { AnimeFontCustomizer } from './components/AnimeFontCustomizer';
 import { LiveResultBox } from './components/LiveResultBox';
 import { SoundboardHotkeys } from './components/SoundboardHotkeys';
 import { SubtitleHistoryPanel } from './components/SubtitleHistoryPanel';
-import { ObsDeployModal } from './components/ObsDeployModal';
-import { GlossaryModal } from './components/GlossaryModal';
+// Dialogs opened from a button are loaded the first time they open, not with the first screen.
+const ObsDeployModal = lazy(() => import('./components/ObsDeployModal').then((m) => ({ default: m.ObsDeployModal })));
+const GlossaryModal = lazy(() => import('./components/GlossaryModal').then((m) => ({ default: m.GlossaryModal })));
 import type { UILang } from './i18n/translations';
 import { UI_TRANSLATIONS } from './i18n/translations';
 import { Heart, Crown, Sparkles, ExternalLink, X, Languages, AudioLines, FileDown, BookOpen } from 'lucide-react';
@@ -344,20 +345,25 @@ export const App: React.FC = () => {
         </div>
       </footer>
 
-      <ObsDeployModal
-        isOpen={isDeployModalOpen}
-        activePort={activePort}
-        uiLang={uiLang}
-        onClose={() => setIsDeployModalOpen(false)}
-      />
-
-      <GlossaryModal
-        isOpen={isGlossaryOpen}
-        glossary={glossary}
-        uiLang={uiLang}
-        onClose={() => setIsGlossaryOpen(false)}
-        onUpdateGlossary={updateGlossary}
-      />
+      <Suspense fallback={null}>
+        {isDeployModalOpen && (
+          <ObsDeployModal
+            isOpen
+            activePort={activePort}
+            uiLang={uiLang}
+            onClose={() => setIsDeployModalOpen(false)}
+          />
+        )}
+        {isGlossaryOpen && (
+          <GlossaryModal
+            isOpen
+            glossary={glossary}
+            uiLang={uiLang}
+            onClose={() => setIsGlossaryOpen(false)}
+            onUpdateGlossary={updateGlossary}
+          />
+        )}
+      </Suspense>
 
       {/* PRO features and Gumroad link (only reachable in the FREE edition) */}
       {showProModal && (

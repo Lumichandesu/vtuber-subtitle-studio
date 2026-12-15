@@ -67,6 +67,40 @@ describe('translation disk cache', () => {
     expect(fs.statSync(file).size).toBeLessThanOrEqual(cap + 64 * 1024);
   });
 
+  test('a hit writes nothing until the next save, and still keeps the entry from being dropped', () => {
+    const file = tempFile('touch');
+    const cache = new TranslationDiskCache(file, 1 << 30);
+    cache.set('old', { translations: { th: 'เก่า' } });
+    cache.flush();
+    const usedAt = () => {
+      const db = new Database(file, { readonly: true });
+      const row = db.query<{ used_at: number }, [string]>('SELECT used_at FROM translations WHERE key = ?').get('old');
+      db.close();
+      return row?.used_at ?? 0;
+    };
+    const saved = usedAt();
+    Bun.sleepSync(5);
+    expect(cache.get('old')?.translations.th).toBe('เก่า');
+    // The read noted the use in memory only.
+    expect(usedAt()).toBe(saved);
+    cache.set('new', { translations: { th: 'ใหม่' } });
+    cache.flush();
+    expect(usedAt()).toBeGreaterThan(saved);
+    cache.close();
+  });
+
+  test('a big batch is written in steps that leave the event loop free', async () => {
+    const file = tempFile('steps');
+    const cache = new TranslationDiskCache(file, 1 << 30);
+    for (let i = 0; i < 5000; i++) cache.set(`k${i}`, { translations: { th: `${i}` } });
+    // The timer's flush writes one step; the rest follow on later ticks.
+    (cache as any).flush(false);
+    expect(cache.count()).toBe(2000);
+    await Bun.sleep(50);
+    expect(cache.count()).toBe(5000);
+    cache.close();
+  });
+
   test('a broken file turns the cache off instead of failing', () => {
     const file = tempFile('broken');
     fs.writeFileSync(file, 'not a database, just text that fills the first page of the file'.repeat(100));
