@@ -3,9 +3,9 @@
 @tailwind utilities;
 
 /* Yomumi theme. Kanit is bundled locally (SIL OFL 1.1, see /licenses/Kanit-OFL.txt). */
-@font-face { font-family: 'Kanit'; src: url('../assets/fonts/Kanit-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Kanit'; src: url('../assets/fonts/Kanit-Medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Kanit'; src: url('../assets/fonts/Kanit-SemiBold.ttf') format('truetype'); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: 'Kanit'; src: url('../assets/fonts/Kanit-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Kanit'; src: url('../assets/fonts/Kanit-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Kanit'; src: url('../assets/fonts/Kanit-SemiBold.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
 
 /* Light (default): paper, ink and the Yomumi accents. Text is always ink or muted ink, never white on colour. */
 :root, html.light {
