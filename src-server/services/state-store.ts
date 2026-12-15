@@ -18,7 +18,7 @@ import { buildSrt, buildVtt } from './subtitle-export';
  */
 
 // VSS_CONFIG_PATH lets tests and portable setups keep settings elsewhere than the working folder.
-const CONFIG_FILE_PATH = path.resolve(process.env.VSS_CONFIG_PATH || path.join(process.cwd(), 'vtuber_config.json'));
+export const CONFIG_FILE_PATH = path.resolve(process.env.VSS_CONFIG_PATH || path.join(process.cwd(), 'vtuber_config.json'));
 
 const DEFAULT_STYLE: StyleConfig = {
   ...BUILT_IN_PRESETS[0].config,
