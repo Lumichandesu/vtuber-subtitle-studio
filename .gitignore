@@ -19,6 +19,8 @@ dist-free/
 .env
 .env.local
 active_port.txt
+vtuber_config.json
+vtuber_translation_cache.sqlite*
 *.pid
 
 # OS generated files

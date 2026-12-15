@@ -1,5 +1,6 @@
 import type { TranslationConfig, SubtitlePayload, GlossaryItem } from '../types/schema';
-import { stateStore } from './state-store';
+import { stateStore, CONFIG_FILE_PATH } from './state-store';
+import { openTranslationCache, type TranslationDiskCache } from './translation-cache';
 import { offlineLexicon } from './offline-lexicon';
 import { toRomaji } from './romaji';
 
@@ -15,12 +16,64 @@ interface CacheEntry {
 }
 
 class MultiThreadedTranslatorService {
+  /** Least recently used first: a hit moves its entry to the end. */
   private cache = new Map<string, CacheEntry>();
-  private readonly maxCacheSize = 200000;
+  /** The disk cache holds the rest, so memory keeps only the phrases in use. */
+  private readonly maxCacheSize = 20000;
+  private disk: TranslationDiskCache | null = openTranslationCache(CONFIG_FILE_PATH);
+  /** Counts answers made up offline, so a call that used one does not keep it as a translation. */
+  private fallbacks = 0;
   private warmConnectionInitialized = false;
 
   constructor() {
     this.initPrewarmedConnections();
+    if (this.disk) process.on('exit', () => this.disk?.close());
+  }
+
+  /** Memory first, then disk. A disk hit is kept in memory too. */
+  private lookup(key: string): CacheEntry | undefined {
+    const hit = this.cache.get(key);
+    if (hit) {
+      this.cache.delete(key);
+      this.cache.set(key, hit);
+      return hit;
+    }
+    const stored = this.disk?.get(key);
+    if (!stored) return undefined;
+    const entry: CacheEntry = { translations: stored.translations, romaji: stored.romaji, timestamp: Date.now() };
+    this.keepInMemory(key, entry);
+    return entry;
+  }
+
+  private keepInMemory(key: string, entry: CacheEntry) {
+    this.cache.delete(key);
+    while (this.cache.size >= this.maxCacheSize) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.cache.delete(oldestKey);
+    }
+    this.cache.set(key, entry);
+  }
+
+  private remember(key: string, translations: Record<string, string>, romaji?: string) {
+    this.keepInMemory(key, { translations: { ...translations }, romaji, timestamp: Date.now() });
+    this.disk?.set(key, { translations: { ...translations }, romaji });
+  }
+
+  /** Writes queued disk entries now (used by tests and on exit). */
+  public flushDiskCache() {
+    this.disk?.flush();
+  }
+
+  /** Replaces the disk cache (tests). */
+  public useDiskCache(disk: TranslationDiskCache | null) {
+    this.disk?.close();
+    this.disk = disk;
+  }
+
+  /** Empties the memory cache, as a restart would (tests and benches). */
+  public clearMemoryCache() {
+    this.cache.clear();
   }
 
   private async initPrewarmedConnections() {
@@ -69,8 +122,8 @@ class MultiThreadedTranslatorService {
       };
     }
 
-    // Layer 1: Check Massive In-Memory LRU Cache (0ms)
-    const cached = this.cache.get(cacheKey);
+    // Layer 1: memory, then the disk cache kept across restarts
+    const cached = this.lookup(cacheKey);
     if (cached) {
       const latencyMs = Math.round(performance.now() - startTime);
       return { translations: this.applyGlossary(cached.translations, glossary), romaji: cached.romaji, latencyMs, processedText: trimmed };
@@ -84,7 +137,9 @@ class MultiThreadedTranslatorService {
 
     // Layer 3: Multi-Threaded Parallel Execution across all target languages
     const translations: Record<string, string> = {};
+    const fallbacksBefore = this.fallbacks;
 
+    const usesAi = (config.aiEngine === 'gemini' && !!config.geminiApiKey) || (config.aiEngine === 'openai' && !!config.openaiApiKey);
     if (config.aiEngine === 'gemini' && config.geminiApiKey) {
       const geminiRes = await this.translateWithGemini(trimmed, detectedSource, targetLangs, config);
       Object.assign(translations, geminiRes);
@@ -100,7 +155,7 @@ class MultiThreadedTranslatorService {
         }
 
         const singleKey = `${detectedSource}->${target}:${trimmed}`;
-        const singleCached = this.cache.get(singleKey);
+        const singleCached = this.lookup(singleKey);
         if (singleCached && singleCached.translations[target] && this.isValidScriptForLanguage(singleCached.translations[target], target, detectedSource)) {
           translations[target] = singleCached.translations[target];
           return;
@@ -128,12 +183,17 @@ class MultiThreadedTranslatorService {
     }
 
     // The cache keeps translations before the glossary, so a glossary edit applies to phrases
-    // that were already translated too.
-    if (this.cache.size >= this.maxCacheSize) {
-      const oldestKey = this.cache.keys().next().value;
-      if (oldestKey) this.cache.delete(oldestKey);
+    // that were already translated too. A result that used an offline stand-in (the service
+    // could not be reached) is not kept, so the real translation is fetched next time.
+    if (this.fallbacks === fallbacksBefore) {
+      this.remember(cacheKey, translations, romaji);
+      if (!usesAi) {
+        // Each language on its own too, so changing the target languages reuses them.
+        for (const target of targetLangs) {
+          if (target !== detectedSource) this.remember(`${detectedSource}->${target}:${trimmed}`, { [target]: translations[target] });
+        }
+      }
     }
-    this.cache.set(cacheKey, { translations: { ...translations }, romaji, timestamp: Date.now() });
 
     // Layer 4: Glossary Replacement
     const finalizedTranslations = this.applyGlossary(translations, glossary);
@@ -373,6 +433,7 @@ class MultiThreadedTranslatorService {
   }
 
   private basicFallback(text: string, source: string, target: string): string {
+    this.fallbacks++;
     if (source === 'ja') {
       if (text.includes('聞こえて')) {
         return target === 'th' ? 'ทุกคน ได้ยินฉันไหม?' : 'Can you all hear me?';
