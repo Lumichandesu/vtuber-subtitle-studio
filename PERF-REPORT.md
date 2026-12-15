@@ -46,3 +46,34 @@ protocol=tcp`), which covers the default port 18890 and the whole 50-port probe 
 environment issue, not a regression. `vite build` succeeds.
 
 Reproduce: `bun scripts/bench-server.ts . 3 15` (set `BENCH_PORT` to change the port).
+
+# Performance report: perf-wave-2
+
+Measured on 2026-12-15, Linux, Bun 1.4.4, with `bun scripts/bench-server.ts . 3 10` (two runs each) against `main`
+(12d2f14, "before") and this branch ("after"). The bench now also reads CPU and memory from `/proc` on Linux and
+times opening the studio: the page and every built asset, 20 times.
+
+| Metric | Before | After | Change |
+|---|---|---|---|
+| Studio fonts (3 Kanit weights) | 512.6 kB TTF | 149.9 kB WOFF2 | -71% |
+| Data sent when the studio opens | 829 kB | 475 kB | -43% |
+| Opening the studio again in the same window | everything again | page only; assets come from the browser cache | by `Cache-Control` |
+| Server RSS after 20 studio opens | 51 MB | 49 MB | -2 MB |
+| Overlay CSS that blocks the first paint | 820 kB, 924 `@font-face` rules | none | by code |
+| Overlay font CSS with the default style (Prompt) | 820 kB + 6 kB | 355 kB, 394 rules | -57% |
+| Server startup to first `/ping` (median of 5) | 74 / 68 ms | 73 / 68 ms | no change |
+| Idle CPU, RSS, subtitle round trip | 0.3 %, 46 MB, 0.14 ms | 0.2 %, 46 MB, 0.15 ms | no change (noise) |
+
+## Changes
+
+1. The bundled Kanit fonts are WOFF2 instead of TTF. Same 763 glyphs and the same character map, converted with
+   fontTools without subsetting (SIL OFL 1.1 allows a format conversion).
+2. The server streams files with `Bun.file` instead of reading each into memory, marks the content-hashed files
+   under `/assets/` as `immutable` for a year, and marks the page and the overlay `no-cache` so a new build is
+   picked up at once. A folder under `/assets/` now answers 404 instead of an error.
+3. The OBS overlay no longer starts with one render-blocking stylesheet for nine Google Fonts families. It loads
+   Prompt (the default) and M PLUS Rounded 1c (the Japanese fallback in its font stack) from script, which does
+   not hold up rendering, and the chosen font as before.
+
+`bun test`: 31 pass (3 new in `tests/static.test.ts`, which fail on `main`). `bun run typecheck` and
+`bun run build:ui` pass.

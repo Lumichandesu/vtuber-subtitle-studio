@@ -2,7 +2,7 @@
  * Server benchmark: startup time, idle CPU/RAM, and WebSocket subtitle round trip.
  * Usage: bun scripts/bench-server.ts [repoRoot] [clients=3] [idleSeconds=20]
  * Outbound HTTP is pointed at a dead proxy so translation falls back offline (no network).
- * Windows only for the CPU/RAM sample (uses PowerShell Get-Process).
+ * CPU/RAM come from PowerShell Get-Process on Windows and from /proc on Linux.
  */
 import path from 'path';
 import fs from 'fs';
@@ -14,6 +14,14 @@ const idleSec = Number(process.argv[4] || 20);
 const serverEntry = path.join(root, 'src-server', 'server.ts');
 
 function procStats(pid: number): { cpuSec: number; rssMB: number } {
+  if (process.platform === 'linux') {
+    // Fields 14 and 15 of /proc/<pid>/stat are user and system time in clock ticks (100 per second).
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const cpuSec = (Number(fields[11]) + Number(fields[12])) / 100;
+    const rssKB = Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf8'))?.[1] ?? 0);
+    return { cpuSec, rssMB: rssKB / 1024 };
+  }
   const out = Bun.spawnSync(['powershell', '-NoProfile', '-Command',
     `$p=Get-Process -Id ${pid}; "$($p.TotalProcessorTime.TotalSeconds) $($p.WorkingSet64)"`]).stdout.toString().trim();
   const [cpu, ws] = out.split(/\s+/).map(Number);
@@ -87,6 +95,19 @@ for (let i = 0; i < 30; i++) {
   rtts.push(performance.now() - t0);
 }
 const c = procStats(proc.pid);
+
+// 4) Opening the studio: the page and every built asset, 20 times (needs `bun run build:ui` first).
+const assetsDir = path.join(root, 'dist', 'ui', 'assets');
+const assetUrls = ['/', ...(fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir).map((f) => `/assets/${f}`) : [])];
+const loads: number[] = [];
+let assetBytes = 0;
+for (let i = 0; i < 20; i++) {
+  const t0 = performance.now();
+  assetBytes = 0;
+  for (const u of assetUrls) assetBytes += (await (await fetch(`http://127.0.0.1:${port}${u}`)).arrayBuffer()).byteLength;
+  loads.push(performance.now() - t0);
+}
+const d = procStats(proc.pid);
 for (const s of sockets) s.close();
 proc.kill();
 
@@ -103,5 +124,9 @@ console.log(JSON.stringify({
   rssMBAfterSubtitles: Math.round(c.rssMB),
   subtitleRttFirstMs: Math.round(rtts[0]),
   subtitleRttCachedMedianMs: +med(warm).toFixed(2),
+  studioOpenFiles: assetUrls.length,
+  studioOpenKB: Math.round(assetBytes / 1024),
+  studioOpenMsMedian: +med(loads).toFixed(1),
+  rssMBAfterStudioOpens: Math.round(d.rssMB),
 }, null, 2));
 process.exit(0);
