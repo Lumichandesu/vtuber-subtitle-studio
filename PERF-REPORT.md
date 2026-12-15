@@ -77,3 +77,25 @@ times opening the studio: the page and every built asset, 20 times.
 
 `bun test`: 31 pass (3 new in `tests/static.test.ts`, which fail on `main`). `bun run typecheck` and
 `bun run build:ui` pass.
+
+# Performance report: perf-wave-3
+
+Measured on 2026-12-15, Linux, Bun 1.4.4, with `bun scripts/bench-ui-render.tsx` (react-dom/server render time as a
+proxy for the work React does per update).
+
+| Metric | Before | After |
+|---|---|---|
+| What re-renders on each mic frame while recording | the whole studio (App and every panel) | the level meter only |
+| Render work per mic frame | 1.4–2.0 ms (full studio) | 0.02 ms (meter) |
+| Render work per second at 60 fps | about 85–120 ms of one core | about 1.2 ms |
+| Talking badge on/off | re-rendered the whole studio | re-renders the meter only |
+
+## Changes
+
+1. The mic level, read every animation frame, lived in App state, so the whole studio re-rendered 60 times a second
+   while recording (144 on a 144 Hz screen), during a stream when OBS and the game need the CPU. The level and
+   the talking flag now live in a small store (`src-ui/hooks/levelStore.ts`) that only the meter subscribes to,
+   through `useSyncExternalStore`, and it is told only when the shown whole percent or the badge changes. Speech
+   detection still reads the exact level every frame.
+
+`bun test`: 34 pass (3 new in `tests/level-store.test.ts`). `bun run typecheck` and `bun run build:ui` pass.
