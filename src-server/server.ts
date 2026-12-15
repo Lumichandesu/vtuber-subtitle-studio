@@ -6,6 +6,7 @@ import { getAvailablePort, ENV } from './config/env';
 import { allowedCorsOrigins, rejectForeignRequest } from './config/local-origin';
 import { isSafePath } from './config/safe-path';
 import { stateStore } from './services/state-store';
+import { aiTranslator } from './services/ai-translator';
 import { configRoute } from './routes/config.route';
 import { websocketRoute } from './routes/websocket.route';
 
@@ -168,6 +169,8 @@ async function bootstrap() {
     port: activePort,
     hostname: '127.0.0.1',
   });
+  // Network warm-up waits until the app answers, so it never slows the start.
+  setTimeout(() => aiTranslator.warmUp(), 0);
 
   console.log(`
   🖤 ======================================================= 🖤

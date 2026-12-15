@@ -26,7 +26,6 @@ class MultiThreadedTranslatorService {
   private warmConnectionInitialized = false;
 
   constructor() {
-    this.initPrewarmedConnections();
     if (this.disk) process.on('exit', () => this.disk?.close());
   }
 
@@ -76,18 +75,19 @@ class MultiThreadedTranslatorService {
     this.cache.clear();
   }
 
-  private async initPrewarmedConnections() {
+  /**
+   * Opens connections to the translation services the settings use, so the first caption does
+   * not pay for the handshake. Called once the server is listening, so it never delays the start.
+   * Sends no API key: a bare request to the host is enough to open the connection.
+   */
+  public warmUp() {
     if (this.warmConnectionInitialized) return;
     this.warmConnectionInitialized = true;
-    try {
-      await Promise.allSettled([
-        fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&q=hi', { keepalive: true }),
-        fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ja&q=hi', { keepalive: true }),
-        fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=th&q=hi', { keepalive: true }),
-        fetch('https://api.mymemory.translated.net/get?q=hi&langpair=en|th', { keepalive: true }),
-      ]);
-      console.log('[Translator] 30 Pre-warmed HTTP/2 multi-threaded connection pools ready.');
-    } catch (err) {}
+    const config = stateStore.getLanguage();
+    const hosts = ['https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=hi'];
+    if (config.aiEngine === 'gemini' && config.geminiApiKey) hosts.push('https://generativelanguage.googleapis.com/');
+    if (config.aiEngine === 'openai' && config.openaiApiKey) hosts.push('https://api.openai.com/');
+    void Promise.allSettled(hosts.map((url) => fetch(url, { keepalive: true }).then((r) => r.body?.cancel())));
   }
 
   /**

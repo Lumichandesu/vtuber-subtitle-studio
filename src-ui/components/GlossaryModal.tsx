@@ -19,7 +19,9 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
   onClose,
   onUpdateGlossary,
 }) => {
-  const [items, setItems] = useState<GlossaryItem[]>(glossary);
+  // Read the saved list straight from the prop: a copy taken when the modal first mounted stayed
+  // empty (the list arrives from the server later), so adding a word replaced the saved glossary.
+  const items = glossary;
   const [newPattern, setNewPattern] = useState('');
   const [newReplacement, setNewReplacement] = useState('');
   const [newLang, setNewLang] = useState('th');
@@ -49,17 +51,13 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
       category: 'slang',
     };
 
-    const updated = [...items, newItem];
-    setItems(updated);
-    onUpdateGlossary(updated);
+    onUpdateGlossary([...items, newItem]);
     setNewPattern('');
     setNewReplacement('');
   };
 
   const handleDeleteItem = (id: string) => {
-    const updated = items.filter((i) => i.id !== id);
-    setItems(updated);
-    onUpdateGlossary(updated);
+    onUpdateGlossary(items.filter((i) => i.id !== id));
   };
 
   return (
