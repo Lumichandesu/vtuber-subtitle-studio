@@ -35,6 +35,16 @@ function getContentType(filePath: string): string {
   }
 }
 
+// Vite names every built asset after its content hash, so a browser may keep it until the next build.
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+
+// Bun streams the file from disk instead of copying it into memory first.
+function fileResponse(filePath: string, contentType: string, cacheControl = 'no-cache'): Response {
+  return new Response(Bun.file(filePath), {
+    headers: { 'Content-Type': contentType, 'Cache-Control': cacheControl },
+  });
+}
+
 async function bootstrap() {
   const activePort = await getAvailablePort(ENV.PORT);
   stateStore.setActivePort(activePort);
@@ -92,9 +102,7 @@ async function bootstrap() {
       ];
       for (const p of overlayCandidates) {
         if (fs.existsSync(p)) {
-          return new Response(fs.readFileSync(p), {
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-          });
+          return fileResponse(p, 'text/html; charset=utf-8');
         }
       }
       return new Response('Overlay template not found', { status: 404 });
@@ -109,10 +117,8 @@ async function bootstrap() {
         return new Response('Forbidden', { status: 403 });
       }
 
-      if (fs.existsSync(assetPath)) {
-        return new Response(fs.readFileSync(assetPath), {
-          headers: { 'Content-Type': getContentType(assetPath) },
-        });
+      if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
+        return fileResponse(assetPath, getContentType(assetPath), IMMUTABLE);
       }
       return new Response('Asset not found', { status: 404 });
     })
@@ -127,9 +133,7 @@ async function bootstrap() {
       ];
       for (const p of iconCandidates) {
         if (fs.existsSync(p)) {
-          return new Response(fs.readFileSync(p), {
-            headers: { 'Content-Type': 'image/png' },
-          });
+          return fileResponse(p, 'image/png');
         }
       }
       return new Response('Icon not found', { status: 404 });
@@ -148,16 +152,12 @@ async function bootstrap() {
 
       const directFilePath = path.join(resolvedUiDir, url.pathname);
       if (isSafePath(resolvedUiDir, directFilePath) && fs.existsSync(directFilePath) && !fs.statSync(directFilePath).isDirectory()) {
-        return new Response(fs.readFileSync(directFilePath), {
-          headers: { 'Content-Type': getContentType(directFilePath) },
-        });
+        return fileResponse(directFilePath, getContentType(directFilePath));
       }
 
       const uiIndexPath = path.join(resolvedUiDir, 'index.html');
       if (fs.existsSync(uiIndexPath)) {
-        return new Response(fs.readFileSync(uiIndexPath), {
-          headers: { 'Content-Type': 'text/html; charset=utf-8' },
-        });
+        return fileResponse(uiIndexPath, 'text/html; charset=utf-8');
       }
 
       return new Response('VTuber AI Subtitle Server Active', { status: 200 });

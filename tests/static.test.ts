@@ -1,0 +1,63 @@
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+// The server picks up `ui/` in its working folder first, so these tests serve a small built UI of their own.
+describe('static files', () => {
+  const port = 19600 + Math.floor(Math.random() * 300);
+  const base = `http://127.0.0.1:${port}`;
+  let dir = '';
+  let proc: ReturnType<typeof Bun.spawn>;
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vss-static-'));
+    fs.mkdirSync(path.join(dir, 'ui', 'assets', 'nested'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ui', 'index.html'), '<!doctype html><div id="root"></div>');
+    fs.writeFileSync(path.join(dir, 'ui', 'assets', 'index-abc123.js'), 'console.log("studio")');
+    proc = Bun.spawn(['bun', path.resolve(import.meta.dir, '../src-server/server.ts')], {
+      cwd: dir,
+      env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json') },
+      stdout: 'ignore',
+      stderr: 'ignore',
+    });
+    for (let i = 0; i < 100; i++) {
+      try {
+        if ((await fetch(`${base}/ping`)).ok) return;
+      } catch {}
+      await Bun.sleep(50);
+    }
+    throw new Error('server did not start');
+  });
+
+  afterAll(() => {
+    proc?.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('lets the browser keep hashed assets', async () => {
+    const res = await fetch(`${base}/assets/index-abc123.js`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/javascript; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await res.text()).toBe('console.log("studio")');
+  });
+
+  it('asks the browser to check the page and the overlay again', async () => {
+    const page = await fetch(`${base}/`);
+    expect(page.headers.get('cache-control')).toBe('no-cache');
+    expect(await page.text()).toContain('id="root"');
+
+    const overlay = await fetch(`${base}/overlay`);
+    expect(overlay.headers.get('cache-control')).toBe('no-cache');
+    const html = await overlay.text();
+    // One render-blocking stylesheet used to pull in nine font families (about 820 kB of CSS).
+    expect(html).not.toMatch(/<link[^>]+fonts\.googleapis\.com\/css2/);
+    expect(html).toContain("loadDynamicFont('Prompt')");
+  });
+
+  it('answers 404 for a missing asset or a folder', async () => {
+    expect((await fetch(`${base}/assets/missing.js`)).status).toBe(404);
+    expect((await fetch(`${base}/assets/nested`)).status).toBe(404);
+  });
+});
