@@ -44,7 +44,7 @@ describe('running server', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vss-security-'));
     proc = Bun.spawn(['bun', path.resolve(import.meta.dir, '../src-server/server.ts')], {
       cwd: dir,
-      env: { ...process.env, PORT: String(port), GEMINI_API_KEY: 'test-key-not-real' },
+      env: { ...process.env, PORT: String(port), GEMINI_API_KEY: 'test-key-not-real', VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json') },
       stdout: 'ignore',
       stderr: 'ignore',
     });
