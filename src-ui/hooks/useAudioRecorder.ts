@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { createLevelStore, type LevelStore } from './levelStore';
 
 export interface AudioDevice {
   deviceId: string;
@@ -25,8 +26,10 @@ export function useAudioRecorder({
   const [isRecording, setIsRecording] = useState(false);
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('default');
-  const [volumeLevel, setVolumeLevel] = useState<number>(0);
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  // Read every animation frame; kept out of React state so the studio doesn't re-render each frame.
+  const levelStoreRef = useRef<LevelStore | null>(null);
+  if (!levelStoreRef.current) levelStoreRef.current = createLevelStore();
+  const levelStore = levelStoreRef.current;
   const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
 
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -228,8 +231,7 @@ export function useAudioRecorder({
 
     const checkAudioLevel = () => {
       if (!isRecordingRef.current) {
-        setVolumeLevel(0);
-        setIsSpeaking(false);
+        levelStore.set(0, false);
         return;
       }
 
@@ -239,9 +241,8 @@ export function useAudioRecorder({
         sum += dataArray[i];
       }
       const avg = sum / bufferLength / 255;
-      setVolumeLevel(avg);
       const speaking = avg > vadThreshold;
-      setIsSpeaking(speaking);
+      levelStore.set(avg, speaking);
 
       if (speaking) {
         lastSpeechTimeRef.current = Date.now();
@@ -307,8 +308,7 @@ export function useAudioRecorder({
   const stopRecording = useCallback(() => {
     isRecordingRef.current = false;
     setIsRecording(false);
-    setIsSpeaking(false);
-    setVolumeLevel(0);
+    levelStore.set(0, false);
     currentInterimRef.current = '';
     lastFinalTranscriptRef.current = '';
 
@@ -360,8 +360,7 @@ export function useAudioRecorder({
     devices,
     selectedDeviceId,
     setSelectedDeviceId,
-    volumeLevel,
-    isSpeaking,
+    levelStore,
     analyserNode,
     startRecording,
     stopRecording,
