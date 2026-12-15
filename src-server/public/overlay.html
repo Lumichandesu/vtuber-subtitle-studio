@@ -4,10 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VTuber Live Subtitle Overlay (OBS Browser Source)</title>
-  <!-- Google Fonts Preconnect -->
+  <!-- Google Fonts: only the families the overlay uses are loaded, from the script below, so they never hold up the first paint. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link id="dynamic-font-loader" href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800&family=M+PLUS+Rounded+1c:wght@700;800;900&family=Noto+Sans+JP:wght@700;900&family=Outfit:wght@700;800&family=Prompt:wght@600;700;800&family=Sarabun:wght@600;700&family=Zen+Maru+Gothic:wght@700;900&family=Kanit:wght@600;800&family=Mitr:wght@600;700&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -178,6 +177,10 @@
         document.head.appendChild(link);
       }
     }
+
+    // The default font and the Japanese fallback in the body's font stack. The chosen font is added by applyStyles.
+    loadDynamicFont('Prompt');
+    loadDynamicFont('M PLUS Rounded 1c');
 
     function applyStyles(style) {
       if (!style) return;
