@@ -99,3 +99,31 @@ proxy for the work React does per update).
    detection still reads the exact level every frame.
 
 `bun test`: 34 pass (3 new in `tests/level-store.test.ts`). `bun run typecheck` and `bun run build:ui` pass.
+
+# Performance report: perf-wave-4
+
+Measured on 2026-12-15, Linux, Bun 1.4.4, with `bun scripts/bench-translation-cache.ts` (100,000 phrases).
+
+| Metric | Before | After |
+|---|---|---|
+| A phrase translated in an earlier run | asked the translation service again | read from disk in 0.04 ms |
+| Translations kept after a restart | none | up to 256 MB (about 480,000 phrases) |
+| Memory the translation cache can grow to | about 78 MB (200,000 phrases) | about 10 MB (20,000 phrases; the rest stay on disk) |
+| Cache order | oldest added was dropped, even if used a moment ago | phrases used longest ago are dropped |
+| Changing the target languages | every language asked again | languages already known are reused |
+| Offline stand-in answers | kept as the translation for the rest of the run | not kept |
+| Saving | n/a | queued in 0.4 us; written in one batch a second later |
+
+## Changes
+
+1. New `src-server/services/translation-cache.ts`: translations in SQLite (`bun:sqlite`) next to the settings file,
+   capped at 256 MB (`VSS_CACHE_MB`, `VSS_CACHE_PATH`). Entries are queued and written in one transaction a second
+   later, so a caption never waits for a save. Over the cap, the entries used longest ago are dropped and the
+   space is handed back to the disk. Any disk error turns the cache off for the rest of the run.
+2. The memory cache is now least-recently-used and capped at 20,000 phrases; a disk hit is moved into it.
+3. The per-language entries the built-in engine looked for were never written, so they never hit. They are
+   written now, so adding a target language reuses the others.
+4. When the translation service could not be reached, the offline stand-in (often the untranslated text) was kept
+   in the cache. A result that used one is no longer kept, so the next try asks again.
+
+`bun test`: 40 pass (6 new in `tests/translation-cache.test.ts`). `bun run typecheck` and `bun run build:ui` pass.
