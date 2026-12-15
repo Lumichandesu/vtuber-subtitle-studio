@@ -10,13 +10,15 @@ import type {
   GlossaryItem
 } from '../types/schema';
 import { BUILT_IN_PRESETS } from '../types/schema';
+import { buildSrt, buildVtt } from './subtitle-export';
 
 /**
  * In-Memory Reactive State Store with JSON Persistence
  * Provides high-speed access and event-driven updates for WebSocket and REST APIs.
  */
 
-const CONFIG_FILE_PATH = path.resolve(process.cwd(), 'vtuber_config.json');
+// VSS_CONFIG_PATH lets tests and portable setups keep settings elsewhere than the working folder.
+const CONFIG_FILE_PATH = path.resolve(process.env.VSS_CONFIG_PATH || path.join(process.cwd(), 'vtuber_config.json'));
 
 const DEFAULT_STYLE: StyleConfig = {
   ...BUILT_IN_PRESETS[0].config,
@@ -26,6 +28,7 @@ const DEFAULT_LANGUAGE: TranslationConfig = {
   sourceLang: 'ja',
   targetLangs: ['th', 'en'],
   aiEngine: 'built-in',
+  sttMode: 'quality',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   openaiApiKey: process.env.OPENAI_API_KEY || '',
   modelName: 'gemini-2.5-flash',
@@ -38,6 +41,8 @@ const DEFAULT_AUDIO: AudioConfig = {
   sampleRate: 16000,
   vadThreshold: 0.015,
   silenceTimeoutMs: 900,
+  audioQuality: 'hires-48k',
+  studioMicMode: true,
   noiseSuppression: true,
   echoCancellation: true,
   autoGainControl: true,
@@ -178,45 +183,11 @@ class StateStore extends EventEmitter {
   }
 
   public generateSRT(): string {
-    if (this.recentSubtitles.length === 0) return '';
-    let srt = '';
-    let index = 1;
-
-    const baseTime = this.recentSubtitles[0]?.timestamp || Date.now();
-
-    const formatTimestamp = (msOffset: number) => {
-      const totalSec = Math.floor(msOffset / 1000);
-      const hours = Math.floor(totalSec / 3600);
-      const mins = Math.floor((totalSec % 3600) / 60);
-      const secs = totalSec % 60;
-      const ms = msOffset % 1000;
-
-      const pad = (n: number, z = 2) => String(n).padStart(z, '0');
-      return `${pad(hours)}:${pad(mins)}:${pad(secs)},${pad(ms, 3)}`;
-    };
-
-    for (const sub of this.recentSubtitles) {
-      const startMs = Math.max(0, sub.timestamp - baseTime);
-      const durationMs = 3000;
-      const endMs = startMs + durationMs;
-
-      srt += `${index}\n`;
-      srt += `${formatTimestamp(startMs)} --> ${formatTimestamp(endMs)}\n`;
-      srt += `${sub.rawText}\n`;
-      if (sub.translations) {
-        for (const [lang, trans] of Object.entries(sub.translations)) {
-          srt += `[${lang.toUpperCase()}] ${trans}\n`;
-        }
-      }
-      srt += `\n`;
-      index++;
-    }
-
-    return srt;
+    return buildSrt(this.recentSubtitles);
   }
 
   public generateVTT(): string {
-    return 'WEBVTT\n\n' + this.generateSRT().replace(/,/g, '.');
+    return buildVtt(this.recentSubtitles);
   }
 
   private saveToDisk() {

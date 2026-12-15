@@ -24,3 +24,6 @@ active_port.txt
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Editor summaries (not used by the app)
+*.metadata.json
