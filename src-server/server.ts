@@ -3,6 +3,8 @@ import { cors } from '@elysiajs/cors';
 import path from 'path';
 import fs from 'fs';
 import { getAvailablePort, ENV } from './config/env';
+import { allowedCorsOrigins, rejectForeignRequest } from './config/local-origin';
+import { isSafePath } from './config/safe-path';
 import { stateStore } from './services/state-store';
 import { configRoute } from './routes/config.route';
 import { websocketRoute } from './routes/websocket.route';
@@ -31,16 +33,6 @@ function getContentType(filePath: string): string {
     case '.ttf': return 'font/ttf';
     default: return 'application/octet-stream';
   }
-}
-
-/**
- * Security: Path Traversal Prevention
- * Validates that requested file path resides strictly inside target base directory.
- */
-function isSafePath(baseDir: string, targetPath: string): boolean {
-  const resolvedBase = path.resolve(baseDir);
-  const resolvedTarget = path.resolve(targetPath);
-  return resolvedTarget.startsWith(resolvedBase);
 }
 
 async function bootstrap() {
@@ -78,8 +70,10 @@ async function bootstrap() {
   const resolvedPublicDir = findDir(publicCandidates) || path.resolve(cwd, 'dist/public');
 
   const app = new Elysia()
+    // Only the studio, its overlay and local tools may talk to this server (see local-origin.ts).
+    .onRequest(({ request }) => rejectForeignRequest(request, activePort))
     .use(cors({
-      origin: ['http://localhost:' + activePort, 'http://127.0.0.1:' + activePort, 'null', '*'],
+      origin: allowedCorsOrigins(activePort),
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
     }))

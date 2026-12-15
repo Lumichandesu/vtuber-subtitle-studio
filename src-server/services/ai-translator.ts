@@ -1,6 +1,7 @@
 import type { TranslationConfig, SubtitlePayload, GlossaryItem } from '../types/schema';
 import { stateStore } from './state-store';
 import { offlineLexicon } from './offline-lexicon';
+import { toRomaji } from './romaji';
 
 /**
  * Multi-Threaded Real-Time AI Translator Engine
@@ -52,14 +53,16 @@ class MultiThreadedTranslatorService {
     }
 
     const detectedSource = sourceLang === 'auto' ? this.detectLanguage(trimmed) : sourceLang;
-    const cacheKey = `${detectedSource}:${targetLangs.sort().join(',')}:${trimmed}:${config.aiEngine}`;
+    // Sort a copy: sorting targetLangs itself reordered the user's saved target languages.
+    const cacheKey = `${detectedSource}:${[...targetLangs].sort().join(',')}:${trimmed}:${config.aiEngine}`;
+    const glossary = stateStore.getGlossary();
 
     // Layer 0: Check Preloaded Offline Lexicon (0ms instant match in RAM)
     const lexiconMatch = offlineLexicon.lookup(trimmed, detectedSource, targetLangs);
     if (lexiconMatch) {
       const latencyMs = Math.round(performance.now() - startTime);
       return {
-        translations: { ...lexiconMatch.translations },
+        translations: this.applyGlossary(lexiconMatch.translations, glossary),
         romaji: lexiconMatch.romaji,
         latencyMs,
         processedText: trimmed,
@@ -70,7 +73,7 @@ class MultiThreadedTranslatorService {
     const cached = this.cache.get(cacheKey);
     if (cached) {
       const latencyMs = Math.round(performance.now() - startTime);
-      return { translations: { ...cached.translations }, romaji: cached.romaji, latencyMs, processedText: trimmed };
+      return { translations: this.applyGlossary(cached.translations, glossary), romaji: cached.romaji, latencyMs, processedText: trimmed };
     }
 
     // Layer 2: Romaji generation
@@ -81,7 +84,6 @@ class MultiThreadedTranslatorService {
 
     // Layer 3: Multi-Threaded Parallel Execution across all target languages
     const translations: Record<string, string> = {};
-    const glossary = stateStore.getGlossary();
 
     if (config.aiEngine === 'gemini' && config.geminiApiKey) {
       const geminiRes = await this.translateWithGemini(trimmed, detectedSource, targetLangs, config);
@@ -125,16 +127,17 @@ class MultiThreadedTranslatorService {
       romaji = this.toRomaji(translations['ja']);
     }
 
-    // Layer 4: Glossary Replacement
-    const finalizedTranslations = this.applyGlossary(translations, glossary);
-    const latencyMs = Math.max(1, Math.round(performance.now() - startTime));
-
-    // Store in 200,000 Cache
+    // The cache keeps translations before the glossary, so a glossary edit applies to phrases
+    // that were already translated too.
     if (this.cache.size >= this.maxCacheSize) {
       const oldestKey = this.cache.keys().next().value;
       if (oldestKey) this.cache.delete(oldestKey);
     }
-    this.cache.set(cacheKey, { translations: finalizedTranslations, romaji, timestamp: Date.now() });
+    this.cache.set(cacheKey, { translations: { ...translations }, romaji, timestamp: Date.now() });
+
+    // Layer 4: Glossary Replacement
+    const finalizedTranslations = this.applyGlossary(translations, glossary);
+    const latencyMs = Math.max(1, Math.round(performance.now() - startTime));
 
     return { translations: finalizedTranslations, romaji, latencyMs, processedText: trimmed };
   }
@@ -208,7 +211,7 @@ class MultiThreadedTranslatorService {
     const s = source === 'auto' ? this.detectLanguage(text) : source;
 
     try {
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${s}&tl=${target}&dt=t&q=${encodeURIComponent(text)}`;
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(s)}&tl=${encodeURIComponent(target)}&dt=t&q=${encodeURIComponent(text)}`;
       const res = await fetch(url, { keepalive: true });
       if (res.ok) {
         const json = await res.json();
@@ -238,10 +241,11 @@ class MultiThreadedTranslatorService {
       const timeout = setTimeout(() => controller.abort(), 1500);
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.geminiApiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          // The key goes in a header, not the URL, so it never lands in proxy or error logs.
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey ?? '' },
           signal: controller.signal,
           keepalive: true,
           body: JSON.stringify({
@@ -359,33 +363,7 @@ class MultiThreadedTranslatorService {
   }
 
   private toRomaji(text: string): string {
-    const kanaMap: Record<string, string> = {
-      '皆': 'Mina', '皆さん': 'Minasan', '聞こえてますか': 'kikoetemasu ka',
-      'こんにちは': 'Konnichiwa', 'ありがとう': 'Arigatou', 'ございます': 'gozaimasu',
-      'お疲れ様': 'Otsukaresama', '配信': 'haishin', '助けて': 'Tasukete',
-      'かわいい': 'Kawaii', 'すごい': 'Sugoi', 'やった': 'Yatta',
-      'あ': 'a', 'い': 'i', 'う': 'u', 'え': 'e', 'お': 'o',
-      'か': 'ka', 'き': 'ki', 'く': 'ku', 'け': 'ke', 'こ': 'ko',
-      'さ': 'sa', 'し': 'shi', 'す': 'su', 'せ': 'se', 'そ': 'so',
-      'た': 'ta', 'ち': 'chi', 'つ': 'tsu', 'て': 'te', 'と': 'to',
-      'な': 'na', 'に': 'ni', 'ぬ': 'nu', 'ね': 'ne',
-      'は': 'ha', 'ひ': 'hi', 'ふ': 'fu', 'へ': 'he', 'ほ': 'ho',
-      'ま': 'ma', 'み': 'mi', 'む': 'mu', 'め': 'me', 'も': 'mo',
-      'や': 'ya', 'ゆ': 'yu', 'よ': 'yo',
-      'ら': 'ra', 'り': 'ri', 'る': 'ru', 'れ': 're', 'ろ': 'ro',
-      'わ': 'wa', 'を': 'wo', 'ん': 'n',
-      'が': 'ga', 'ぎ': 'gi', 'ぐ': 'gu', 'げ': 'ge', 'ご': 'go',
-      'ざ': 'za', 'じ': 'ji', 'ず': 'zu', 'ぜ': 'ze', 'ぞ': 'zo',
-      'だ': 'da', 'ぢ': 'ji', 'づ': 'zu', 'เด': 'de', 'ど': 'do',
-      'ば': 'ba', 'び': 'bi', 'ぶ': 'bu', 'べ': 'be', 'ぼ': 'bo',
-      'ぱ': 'pa', 'ぴ': 'pi', 'ぷ': 'pu', 'ぺ': 'pe', 'ぽ': 'po',
-    };
-
-    let result = text;
-    for (const [k, r] of Object.entries(kanaMap)) {
-      result = result.replaceAll(k, r);
-    }
-    return result;
+    return toRomaji(text);
   }
 
   private detectLanguage(text: string): string {

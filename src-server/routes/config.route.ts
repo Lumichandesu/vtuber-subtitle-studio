@@ -84,7 +84,7 @@ export const configRoute = new Elysia({ prefix: '/api' })
         sourcePattern: t.String(),
         targetLang: t.String(),
         replacement: t.String(),
-        category: t.String(),
+        category: t.Union([t.Literal('slang'), t.Literal('gaming'), t.Literal('vtuber-name'), t.Literal('custom')]),
       }))
     })
   })
