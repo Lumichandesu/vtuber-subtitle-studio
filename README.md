@@ -44,7 +44,7 @@ Open `http://127.0.0.1:18890` for the studio. In OBS, add a Browser Source point
 
 Speech recognition uses the browser's built-in Web Speech API, so open the studio in Chrome or Edge.
 
-Translations are kept in `vtuber_translation_cache.sqlite` next to `vtuber_config.json`, so a phrase translated in an earlier stream shows at once after a restart. It holds up to 256 MB; when it is full the phrases used longest ago are dropped. Set `VSS_CACHE_PATH` to keep it elsewhere, `VSS_CACHE_MB` to change the cap, or `VSS_CACHE_MB=0` to turn it off. A result made while the translation service could not be reached is not kept.
+Translations are kept in `vtuber_translation_cache.sqlite` next to `vtuber_config.json`, so a phrase translated in an earlier stream shows at once after a restart. It holds up to 256 MB; when it is full the phrases used longest ago are dropped. Set `VSS_CACHE_PATH` to keep it elsewhere, `VSS_CACHE_MB` to change the cap, or `VSS_CACHE_MB=0` to turn it off. A result made while the translation service could not be reached is not kept. Reading a saved translation writes nothing to disk; uses are saved with the next batch, and the size check runs 15 seconds after start so it never slows the start.
 
 ## Built with
 

@@ -127,3 +127,36 @@ Measured on 2026-12-15, Linux, Bun 1.4.4, with `bun scripts/bench-translation-ca
    in the cache. A result that used one is no longer kept, so the next try asks again.
 
 `bun test`: 40 pass (6 new in `tests/translation-cache.test.ts`). `bun run typecheck` and `bun run build:ui` pass.
+
+# Performance report: perf-wave-5 (what runs when, what stays where)
+
+Measured on 2026-12-15, Linux, Bun 1.4.4, with `bun scripts/bench-translation-cache.ts` (100,000 phrases),
+`bun scripts/bench-server.ts` and `bun run build:ui`.
+
+| Metric | Before | After |
+|---|---|---|
+| Reading a phrase from the disk cache | 41 us (each hit also wrote to disk) | 5.5 us (a hit writes nothing; uses are saved with the next batch) |
+| Longest single save while captions run | the whole queued batch at once (34,000 phrases: about 120 to 190 ms) | at most 2,000 phrases per step (about 5 ms), the rest on later ticks |
+| Opening a cache that is over its cap | about 100 ms of trimming before the server could answer | 1 ms; the trim runs 15 s after start |
+| Network warm-up | 4 requests (3 to the same Google host, 1 to a service the app never uses) sent while the server was still starting | 1 request to the Google host, plus the AI service only when one is set up, sent after the server answers |
+| First screen script | 293.4 kB (89.2 kB gzip) | 285.6 kB (88.1 kB gzip); the OBS and glossary dialogs load when first opened |
+| Server start (empty cache) | about 70 ms | about 65 ms |
+
+## What stays in RAM and what goes to disk
+
+- RAM: the offline phrase list, the last 20,000 translations in use, settings and recent subtitles. These are read on every caption.
+- Disk: every translation kept across restarts (SQLite, up to 256 MB) and the settings file. New entries and uses are
+  queued in RAM and written in batches, never during a caption.
+
+## What runs first and what runs later
+
+1. First: settings, the disk cache file (1 ms to open), routes, then the server starts answering.
+2. Right after: one request to open the connection to the translation service the settings use.
+3. 15 s later: the size check that drops the translations used longest ago.
+4. Only when opened: the OBS setup and glossary dialogs.
+
+## Fix found on the way
+
+The glossary dialog copied the glossary when the page first loaded, before the saved list had arrived from the server.
+Opening it showed an empty list, and adding a word saved a glossary with only that word, so earlier entries were lost.
+The dialog now reads the current list.
