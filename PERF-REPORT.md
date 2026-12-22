@@ -178,6 +178,9 @@ not exact values.
 | Sentences that ended up whole in one subtitle | 3 of 7 (others were split or lost their last word) | 7 of 7 |
 | Translation of one sentence (browser's own translator) | asked an undocumented Google address | 5 to 35 ms on this PC |
 
+Thai was measured on 1.0.6 only (three sentences, Windows' own Thai voice): first word after 0.52 s, translation into
+Japanese and English 0.10 s after the end of speech.
+
 With the studio minimised, 1.0.6 gives the same times (first word 0.50 s, translation 0.10 s, three sentences).
 
 ## Where the time goes
