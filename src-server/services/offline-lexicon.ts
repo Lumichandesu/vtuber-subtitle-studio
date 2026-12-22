@@ -72,7 +72,7 @@ export const PRELOADED_LEXICON: LexiconEntry[] = [
   { ja: '負けた', th: 'แพ้ซะแล้ว เสียดายจัง!', en: 'We lost! Ah so close!', romaji: 'Maketa' },
   { ja: '悔しい', th: 'เจ็บใจจังเลยอ่ะ!', en: 'So frustrating!', romaji: 'Kuyashii' },
   { ja: 'もう一回', th: 'ขออีกรอบนึงนะ!', en: 'One more round please!', romaji: 'Mou ikkai' },
-  { ja: 'ラストゲーム', th: 'ตา最後แล้วน้า!', en: 'Last game for today!', romaji: 'Rasuto geemu' },
+  { ja: 'ラストゲーム', th: 'ตาสุดท้ายแล้วน้า!', en: 'Last game for today!', romaji: 'Rasuto geemu' },
   { ja: '敵発見', th: 'เจอศัตรูแล้ว!', en: 'Enemy spotted!', romaji: 'Teki hakken' },
   { ja: '後ろ後ろ', th: 'ข้างหลังๆ ระวังข้างหลัง!', en: 'Behind you! Watch your back!', romaji: 'Ushiro ushiro' },
   { ja: '回復して', th: 'ขอฮีลหน่อย ช่วยเติมเลือดที!', en: 'Heal me please!', romaji: 'Kaifuku shite' },

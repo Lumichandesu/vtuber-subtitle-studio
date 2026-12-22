@@ -1,0 +1,16 @@
+COMMERCIAL END USER LICENSE AGREEMENT (EULA)
+VTuber Real-Time OBS AI Subtitle Studio Pro
+Created by Lumichandesu
+Store: https://lumichandesu.gumroad.com/l/VTuber-Subtitle-Studio
+
+1. GRANT OF LICENSE:
+This license grants you the non-exclusive, non-transferable right to use VTuber Real-Time OBS AI Subtitle Studio Pro for personal, commercial broadcasting, content creation, and live streaming on YouTube, Twitch, TikTok, Kick, Facebook, and any other streaming platform.
+
+2. RESTRICTIONS:
+- You may NOT resell, distribute, sublicense, or share the binary package or executable files with unauthorized third parties.
+- You may NOT reverse-engineer or repackage this software for commercial sale.
+
+3. DISCLAIMER OF WARRANTY:
+The software is provided "AS IS", without warranty of any kind, express or implied.
+
+Copyright (c) Lumichandesu. All rights reserved.

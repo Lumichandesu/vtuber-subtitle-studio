@@ -11,6 +11,7 @@ import type {
 } from '../types/schema';
 import { BUILT_IN_PRESETS } from '../types/schema';
 import { buildSrt, buildVtt } from './subtitle-export';
+import { isProviderId, type ProviderId } from './engines/types';
 
 /**
  * In-Memory Reactive State Store with JSON Persistence
@@ -29,12 +30,27 @@ const DEFAULT_LANGUAGE: TranslationConfig = {
   targetLangs: ['th', 'en'],
   aiEngine: 'built-in',
   sttMode: 'quality',
-  geminiApiKey: process.env.GEMINI_API_KEY || '',
-  openaiApiKey: process.env.OPENAI_API_KEY || '',
-  modelName: 'gemini-2.5-flash',
-  systemPrompt: 'You are an ultra-fast VTuber simultaneous live translator. Translate VTuber speech naturally, matching emotional cues, gaming terms, anime slangs, and casual speech between Japanese, Thai, and English.',
   streamLiveTranslation: true,
 };
+
+const LANGS = ['ja', 'th', 'en'];
+
+/** Takes only settings that exist and make sense, so an old file or a stray message cannot add others. */
+function pickLanguage(raw: any): Partial<TranslationConfig> {
+  const out: Partial<TranslationConfig> = {};
+  if ([...LANGS, 'auto'].includes(raw?.sourceLang)) out.sourceLang = raw.sourceLang;
+  if (Array.isArray(raw?.targetLangs)) {
+    const targets = raw.targetLangs.filter((l: unknown) => LANGS.includes(l as string));
+    if (targets.length) out.targetLangs = [...new Set<string>(targets)];
+  }
+  if (raw?.aiEngine === 'built-in' || isProviderId(raw?.aiEngine)) out.aiEngine = raw.aiEngine;
+  if (raw?.sttMode === 'quality' || raw?.sttMode === 'speed') out.sttMode = raw.sttMode;
+  if (typeof raw?.streamLiveTranslation === 'boolean') out.streamLiveTranslation = raw.streamLiveTranslation;
+  for (const field of ['geminiModel', 'openaiModel'] as const) {
+    if (typeof raw?.[field] === 'string') out[field] = raw[field].trim().slice(0, 100);
+  }
+  return out;
+}
 
 const DEFAULT_AUDIO: AudioConfig = {
   deviceId: 'default',
@@ -64,10 +80,16 @@ class StateStore extends EventEmitter {
   private audio: AudioConfig = { ...DEFAULT_AUDIO };
   private glossary: GlossaryItem[] = [...DEFAULT_GLOSSARY];
   private customPresets: StylePreset[] = [];
-  private recentSubtitles: SubtitlePayload[] = [];
-  private readonly maxHistorySize = 200;
+  /** The whole session, oldest first, for export. Was 200 lines, about ten minutes of talking. */
+  private subtitles = new Map<string, SubtitlePayload>();
+  private readonly maxHistorySize = 20000;
   private activePort = 18890;
-  private isSaving = false;
+  /** No settings were saved before this start, so the studio may pick languages that fit the user's PC. */
+  public readonly firstRun = !fs.existsSync(CONFIG_FILE_PATH);
+  private lastPort: number | undefined;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Keys an older version kept in the settings file, waiting to be moved to the key store. */
+  private legacyKeys: Partial<Record<ProviderId, string>> = {};
 
   constructor() {
     super();
@@ -76,6 +98,15 @@ class StateStore extends EventEmitter {
 
   public setActivePort(port: number) {
     this.activePort = port;
+    if (port !== this.lastPort) {
+      this.lastPort = port;
+      this.saveToDisk();
+    }
+  }
+
+  /** The port used last time, so the overlay's address in OBS stays the same. */
+  public getLastPort(): number | undefined {
+    return this.lastPort;
   }
 
   public getActivePort(): number {
@@ -127,7 +158,7 @@ class StateStore extends EventEmitter {
   }
 
   public updateLanguage(partial: Partial<TranslationConfig>): TranslationConfig {
-    this.language = { ...this.language, ...partial };
+    this.language = { ...this.language, ...pickLanguage(partial) };
     this.emit('language_change', this.language);
     this.saveToDisk();
     return this.language;
@@ -156,60 +187,70 @@ class StateStore extends EventEmitter {
   }
 
   public pushSubtitle(subtitle: SubtitlePayload) {
-    const existingIndex = this.recentSubtitles.findIndex((s) => s.id === subtitle.id);
-    if (existingIndex >= 0) {
-      this.recentSubtitles[existingIndex] = subtitle;
-    } else {
-      this.recentSubtitles.push(subtitle);
-      if (this.recentSubtitles.length > this.maxHistorySize) {
-        this.recentSubtitles.shift();
-      }
+    this.subtitles.set(subtitle.id, subtitle);
+    if (this.subtitles.size > this.maxHistorySize) {
+      this.subtitles.delete(this.subtitles.keys().next().value!);
     }
-
-    if (subtitle.isFinal) {
-      this.emit('subtitle_final', subtitle);
-    } else {
-      this.emit('subtitle_live', subtitle);
-    }
+    this.emit(subtitle.isFinal ? 'subtitle_final' : 'subtitle_live', subtitle);
   }
 
   public getSubtitles(): SubtitlePayload[] {
-    return [...this.recentSubtitles];
+    return [...this.subtitles.values()];
   }
 
-  public clearSubtitles() {
-    this.recentSubtitles = [];
+  /** Takes the overlay's text away. The session stays, so a stopped mic does not lose the export. */
+  public hideSubtitles() {
     this.emit('subtitles_cleared');
   }
 
+  public clearSubtitles() {
+    this.subtitles.clear();
+    this.emit('subtitles_cleared');
+    this.emit('history_cleared');
+  }
+
   public generateSRT(): string {
-    return buildSrt(this.recentSubtitles);
+    return buildSrt(this.getSubtitles());
   }
 
   public generateVTT(): string {
-    return buildVtt(this.recentSubtitles);
+    return buildVtt(this.getSubtitles());
+  }
+
+  /** The keys found in an older settings file. */
+  public getLegacyKeys(): Partial<Record<ProviderId, string>> {
+    return this.legacyKeys;
   }
 
   private saveToDisk() {
-    if (this.isSaving) return;
-    this.isSaving = true;
+    this.saveTimer ??= setTimeout(() => this.saveNow(), 200);
+  }
 
-    setTimeout(() => {
-      try {
-        const data = JSON.stringify({
-          style: this.style,
-          language: this.language,
-          audio: this.audio,
-          glossary: this.glossary,
-          customPresets: this.customPresets,
-        }, null, 2);
-        fs.writeFileSync(CONFIG_FILE_PATH, data, 'utf-8');
-      } catch (err) {
-        console.error('[StateStore] Failed to save config to disk:', err);
-      } finally {
-        this.isSaving = false;
-      }
-    }, 200);
+  /** Writes the settings at once: beside the file first, then in its place, so a crash never leaves half a file. */
+  public saveNow() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    try {
+      const data = JSON.stringify({
+        style: this.style,
+        language: this.language,
+        audio: this.audio,
+        glossary: this.glossary,
+        customPresets: this.customPresets,
+        port: this.lastPort,
+      }, null, 2);
+      fs.mkdirSync(path.dirname(CONFIG_FILE_PATH), { recursive: true });
+      const next = `${CONFIG_FILE_PATH}.tmp`;
+      fs.writeFileSync(next, data, 'utf-8');
+      fs.renameSync(next, CONFIG_FILE_PATH);
+    } catch (err) {
+      console.error('[StateStore] Failed to save config to disk:', err);
+    }
+  }
+
+  /** Saves a change made in the last moments before the program closes. */
+  public saveIfPending() {
+    if (this.saveTimer) this.saveNow();
   }
 
   private loadFromDisk() {
@@ -218,8 +259,12 @@ class StateStore extends EventEmitter {
         const raw = fs.readFileSync(CONFIG_FILE_PATH, 'utf-8');
         const parsed = JSON.parse(raw);
         if (parsed.style) this.style = { ...DEFAULT_STYLE, ...parsed.style };
-        if (parsed.language) this.language = { ...DEFAULT_LANGUAGE, ...parsed.language };
+        if (parsed.language) {
+          this.language = { ...DEFAULT_LANGUAGE, ...pickLanguage(parsed.language) };
+          this.legacyKeys = { gemini: parsed.language.geminiApiKey, openai: parsed.language.openaiApiKey };
+        }
         if (parsed.audio) this.audio = { ...DEFAULT_AUDIO, ...parsed.audio };
+        if (Number.isInteger(parsed.port) && parsed.port > 1023 && parsed.port < 65536) this.lastPort = parsed.port;
         if (parsed.glossary) this.glossary = parsed.glossary;
         if (parsed.customPresets) this.customPresets = parsed.customPresets;
         console.log('[StateStore] Loaded settings from disk.');

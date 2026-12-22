@@ -1,15 +1,19 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { 
-  StyleConfig, 
-  TranslationConfig, 
-  AudioConfig, 
+import type {
+  StyleConfig,
+  TranslationConfig,
   SubtitlePayload,
+  WsClientAction,
   WsServerEvent,
   StylePreset,
   GlossaryItem,
-  TelemetryStats
+  OverlayStatus,
 } from '../../src-server/types/schema';
+import type { EngineStatus } from '../../src-server/services/ai-translator';
+import type { KeyStatus } from '../../src-server/services/key-store';
+import type { ProviderId } from '../../src-server/services/engines/types';
 import { BUILT_IN_PRESETS } from '../../src-server/types/presets';
+import { localTranslator } from '../lib/localTranslator';
 
 const DEFAULT_STYLE: StyleConfig = {
   ...BUILT_IN_PRESETS[0].config,
@@ -20,268 +24,213 @@ const DEFAULT_LANGUAGE: TranslationConfig = {
   targetLangs: ['th', 'en'],
   aiEngine: 'built-in',
   sttMode: 'quality',
-  geminiApiKey: '',
-  openaiApiKey: '',
-  modelName: 'gemini-2.5-flash',
-  systemPrompt: '',
   streamLiveTranslation: true,
 };
 
-const DEFAULT_AUDIO: AudioConfig = {
-  deviceId: 'default',
-  sampleRate: 48000,
-  vadThreshold: 0.015,
-  silenceTimeoutMs: 600,
-  audioQuality: 'hires-48k',
-  studioMicMode: true,
-  noiseSuppression: true,
-  echoCancellation: true,
-  autoGainControl: true,
-  micGain: 1.0,
-};
+const NO_KEYS: Record<ProviderId, KeyStatus> = { gemini: { set: false }, 'google-cloud': { set: false }, openai: { set: false } };
+
+/** Lines kept in the studio's list. The server keeps the whole session for export. */
+const HISTORY_SHOWN = 100;
+
+/** Measured on the newest line, in ms from the moment the browser heard it. */
+export interface Latency {
+  /** Until the spoken words were on the overlay. */
+  spoken?: number;
+  /** Until the finished translation was on the overlay. */
+  translated?: number;
+}
+
+export interface TranscriptOptions {
+  id?: string;
+  seq?: number;
+  clientTime?: number;
+  translations?: Record<string, string>;
+}
 
 export function useServerSync() {
   const [isConnected, setIsConnected] = useState(false);
-  const [activePort, setActivePort] = useState<number>(18890);
+  const [loaded, setLoaded] = useState(false);
+  const [firstRun, setFirstRun] = useState(false);
+  const [activePort, setActivePort] = useState<number>(Number(window.location.port) || 18890);
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE);
   const [language, setLanguage] = useState<TranslationConfig>(DEFAULT_LANGUAGE);
-  const [audio, setAudio] = useState<AudioConfig>(DEFAULT_AUDIO);
-  const [presets, setPresets] = useState<StylePreset[]>(BUILT_IN_PRESETS);
+  const [presets] = useState<StylePreset[]>(BUILT_IN_PRESETS);
   const [glossary, setGlossary] = useState<GlossaryItem[]>([]);
+  const [keys, setKeys] = useState<Record<ProviderId, KeyStatus>>(NO_KEYS);
+  const [engine, setEngine] = useState<EngineStatus>({ engine: 'built-in', ok: true });
+  const [overlay, setOverlay] = useState<OverlayStatus>({ overlays: 0, obs: 0 });
   const [latestSubtitle, setLatestSubtitle] = useState<SubtitlePayload | null>(null);
   const [subtitleHistory, setSubtitleHistory] = useState<SubtitlePayload[]>([]);
-  const [liveLatencyMs, setLiveLatencyMs] = useState<number>(18);
-  const [telemetry, setTelemetry] = useState<TelemetryStats>({
-    memoryMB: 96,
-    cpuPercent: 3,
-    gpuPercent: 12,
-    vramUsedMB: 480,
-    vramTotalMB: 8192,
-    gpuActive: true,
-    uptimeSeconds: 0,
-    connectedClients: 1,
-  });
+  const [latency, setLatency] = useState<Latency>({});
 
   const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<any>(null);
-  const pingIntervalRef = useRef<any>(null);
-  const lastPingTimeRef = useRef<number>(0);
+  /** When each version of a line was heard, to measure how long it took to show. */
+  const heardAt = useRef(new Map<string, number>());
 
-  const connectWs = useCallback(() => {
-    const isViteDev = window.location.port === '5173';
-    const targetPort = isViteDev ? 18890 : (window.location.port || 18890);
-    const wsUrl = `ws://${window.location.hostname || 'localhost'}:${targetPort}/ws`;
+  const send = useCallback((message: WsClientAction) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(message));
+  }, []);
 
-    try {
-      const socket = new WebSocket(wsUrl);
+  useEffect(() => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+
+    const connect = () => {
+      const port = window.location.port === '5173' ? 18890 : window.location.port || 18890;
+      const socket = new WebSocket(`ws://${window.location.hostname || 'localhost'}:${port}/ws?role=studio`);
       wsRef.current = socket;
 
       socket.onopen = () => {
         setIsConnected(true);
-        console.log('[ServerSync] Connected to backend on port:', targetPort);
-
-        if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
-        pingIntervalRef.current = setInterval(() => {
-          if (socket.readyState === WebSocket.OPEN) {
-            lastPingTimeRef.current = performance.now();
-            socket.send(JSON.stringify({ type: 'ping', clientTime: Date.now() }));
-          }
-        }, 2000);
+        reportLocal();
       };
 
       socket.onmessage = (event) => {
+        let msg: WsServerEvent;
         try {
-          const msg: WsServerEvent = JSON.parse(event.data);
-          switch (msg.type) {
-            case 'pong':
-              if (lastPingTimeRef.current > 0) {
-                const roundtrip = Math.round(performance.now() - lastPingTimeRef.current);
-                setLiveLatencyMs((prev) => Math.max(1, Math.round((prev * 0.3) + (roundtrip * 0.7))));
-              }
-              break;
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        switch (msg.type) {
+          case 'init_state':
+            setStyle(msg.style);
+            setActivePort(msg.activePort);
+            if (msg.language) setLanguage(msg.language);
+            if (msg.glossary) setGlossary(msg.glossary);
+            if (msg.keys) setKeys(msg.keys);
+            if (msg.engine) setEngine(msg.engine);
+            if (msg.overlay) setOverlay(msg.overlay);
+            if (msg.firstRun) setFirstRun(true);
+            setLoaded(true);
+            break;
+          case 'style_updated': setStyle(msg.payload); break;
+          case 'language_updated': setLanguage(msg.payload); break;
+          case 'glossary_updated': setGlossary(msg.payload); break;
+          case 'keys_updated': setKeys(msg.payload); break;
+          case 'engine_status': setEngine(msg.payload); break;
+          case 'overlay_status': setOverlay(msg.payload); break;
 
-            case 'init_state':
-              if (msg.style) setStyle(msg.style);
-              if (msg.language) setLanguage(msg.language);
-              if (msg.activePort) setActivePort(msg.activePort);
-              if (msg.glossary) setGlossary(msg.glossary);
-              break;
-
-            case 'style_updated':
-              setStyle(msg.payload);
-              break;
-
-            case 'language_updated':
-              setLanguage(msg.payload);
-              break;
-
-            case 'glossary_updated':
-              setGlossary(msg.payload);
-              break;
-
-            case 'telemetry':
-              if (msg.stats) {
-                setTelemetry(msg.stats);
-              }
-              break;
-
-            case 'subtitle_live':
-            case 'subtitle_final':
-              setLatestSubtitle(msg.payload);
-              if (msg.payload.latencyMs) {
-                setLiveLatencyMs(msg.payload.latencyMs);
-              }
-              setSubtitleHistory((prev) => {
-                const idx = prev.findIndex((s) => s.id === msg.payload.id);
-                if (idx >= 0) {
-                  const updated = [...prev];
-                  updated[idx] = msg.payload;
-                  return updated;
-                }
-                return [...prev.slice(-100), msg.payload];
-              });
-              break;
-
-            case 'subtitles_cleared':
-              setLatestSubtitle(null);
-              setSubtitleHistory([]);
-              break;
+          case 'translate_request': {
+            const { requestId, source } = msg;
+            for (const { target, text } of msg.items) {
+              localTranslator.translate(source, target, text).then(
+                (t) => send({ type: 'translate_result', requestId, target, text: t }),
+                () => send({ type: 'translate_result', requestId, target }),
+              );
+            }
+            break;
           }
-        } catch (err) {
-          console.error('[ServerSync] Message parsing error:', err);
+
+          case 'shown': {
+            const { id, seq, translated, at } = msg.payload;
+            const heard = heardAt.current.get(`${id}:${seq}`);
+            if (heard === undefined) break;
+            const ms = Math.max(1, Math.round(at - heard));
+            setLatency((prev) => (translated ? { ...prev, translated: ms } : { ...prev, spoken: ms }));
+            break;
+          }
+
+          case 'subtitle_live':
+          case 'subtitle_final': {
+            const line = msg.payload;
+            setLatestSubtitle(line);
+            setSubtitleHistory((prev) => {
+              const idx = prev.findIndex((s) => s.id === line.id);
+              if (idx < 0) return [...prev.slice(-(HISTORY_SHOWN - 1)), line];
+              const updated = [...prev];
+              updated[idx] = line;
+              return updated;
+            });
+            break;
+          }
+
+          case 'subtitles_cleared': setLatestSubtitle(null); break;
+          case 'history_cleared': setSubtitleHistory([]); break;
         }
       };
 
       socket.onclose = () => {
         setIsConnected(false);
-        if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
-        reconnectTimeoutRef.current = setTimeout(connectWs, 2000);
+        if (!closed) retry = setTimeout(connect, 1000);
       };
-
-      socket.onerror = () => {
-        socket.close();
-      };
-    } catch (err) {
-      console.warn('[ServerSync] Connection error:', err);
-      reconnectTimeoutRef.current = setTimeout(connectWs, 2000);
-    }
-  }, []);
-
-  useEffect(() => {
-    connectWs();
-    return () => {
-      if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
-      if (pingIntervalRef.current) clearInterval(pingIntervalRef.current);
-      if (wsRef.current) wsRef.current.close();
+      socket.onerror = () => socket.close();
     };
-  }, [connectWs]);
 
-  const updateStyle = useCallback((newStyle: Partial<StyleConfig>) => {
-    setStyle((prev) => {
-      const merged = { ...prev, ...newStyle };
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({
-          type: 'update_style',
-          payload: merged,
-        }));
-      }
-      return merged;
-    });
-  }, []);
+    /** Tells the server whether this window can translate without a key. */
+    const reportLocal = () => {
+      const { state } = localTranslator.getStatus();
+      if (state === 'checking' && !localTranslator.usable) return;
+      send({ type: 'hello', role: 'studio', local: localTranslator.usable ? 'ready' : state === 'unsupported' ? 'unsupported' : 'needs_download' });
+    };
 
-  const applyPreset = useCallback((presetId: string) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
-        type: 'apply_preset',
-        presetId,
-      }));
-    }
-  }, []);
+    connect();
+    const stop = localTranslator.subscribe(reportLocal);
+    return () => {
+      closed = true;
+      stop();
+      if (retry) clearTimeout(retry);
+      wsRef.current?.close();
+    };
+  }, [send]);
 
-  const updateLanguage = useCallback((newLang: Partial<TranslationConfig>) => {
-    setLanguage((prev) => {
-      const merged = { ...prev, ...newLang };
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({
-          type: 'update_language',
-          payload: merged,
-        }));
-      }
-      return merged;
-    });
-  }, []);
+  // The built-in translator also stands in when a service with a key fails, so it is kept ready either way.
+  const targetsKey = language.targetLangs.join(',');
+  useEffect(() => {
+    if (loaded) void localTranslator.use(language.sourceLang, targetsKey.split(','));
+  }, [loaded, language.sourceLang, targetsKey]);
 
-  const updateGlossary = useCallback((newGlossary: GlossaryItem[]) => {
-    setGlossary(newGlossary);
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
-        type: 'update_glossary',
-        payload: newGlossary,
-      }));
-    }
-  }, []);
+  const updateStyle = useCallback((change: Partial<StyleConfig>) => {
+    setStyle((prev) => ({ ...prev, ...change }));
+    send({ type: 'update_style', payload: change });
+  }, [send]);
 
-  const sendTranscriptChunk = useCallback((text: string, isFinal: boolean, id?: string, clientTime?: number) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
-        type: 'transcript_chunk',
-        text,
-        isFinal,
-        id,
-        clientTime: clientTime || Date.now(),
-      }));
-    }
-  }, []);
+  const applyPreset = useCallback((presetId: string) => send({ type: 'apply_preset', presetId }), [send]);
 
-  const sendTestSubtitle = useCallback((text?: string) => {
-    const defaultSample = language.sourceLang === 'th'
-      ? 'สวัสดีทุกคนค่า! วันนี้มาเล่นเกมกันอย่างสนุกสนานเลยนะ'
-      : language.sourceLang === 'en'
-      ? 'Hello everyone! Welcome to my VTuber livestream, let\'s have fun!'
-      : '皆さん、聞こえてますか？今日も配信見に来てくれてありがとう！';
+  const updateLanguage = useCallback((change: Partial<TranslationConfig>) => {
+    setLanguage((prev) => ({ ...prev, ...change }));
+    send({ type: 'update_language', payload: change });
+  }, [send]);
 
-    const testText = text || defaultSample;
-    sendTranscriptChunk(testText, true, `test_${Date.now()}`, Date.now());
-  }, [language.sourceLang, sendTranscriptChunk]);
+  const updateGlossary = useCallback((items: GlossaryItem[]) => {
+    setGlossary(items);
+    send({ type: 'update_glossary', payload: items });
+  }, [send]);
 
-  const clearSubtitles = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
-        type: 'clear_subtitles',
-      }));
-    }
-    setLatestSubtitle(null);
-    setSubtitleHistory([]);
-  }, []);
+  const sendTranscript = useCallback((text: string, isFinal: boolean, options: TranscriptOptions = {}) => {
+    const id = options.id ?? `typed_${Date.now()}`;
+    const seq = options.seq ?? 1;
+    const clientTime = options.clientTime ?? Date.now();
+    const seen = heardAt.current;
+    seen.set(`${id}:${seq}`, clientTime);
+    if (seen.size > 300) seen.delete(seen.keys().next().value!);
+    send({ type: 'transcript_chunk', text, isFinal, id, seq, clientTime, translations: options.translations });
+  }, [send]);
 
-  const exportSRT = useCallback(() => {
-    window.open(`http://localhost:${activePort}/api/export/srt`, '_blank');
-  }, [activePort]);
-
-  const exportVTT = useCallback(() => {
-    window.open(`http://localhost:${activePort}/api/export/vtt`, '_blank');
-  }, [activePort]);
+  const hideSubtitles = useCallback(() => send({ type: 'hide_subtitles' }), [send]);
+  const clearHistory = useCallback(() => send({ type: 'clear_subtitles' }), [send]);
 
   return {
     isConnected,
+    loaded,
+    firstRun,
     activePort,
     style,
     language,
-    audio,
     presets,
     glossary,
+    keys,
+    engine,
+    overlay,
+    latency,
     latestSubtitle,
     subtitleHistory,
-    telemetry,
-    liveLatencyMs,
     updateStyle,
     applyPreset,
     updateLanguage,
     updateGlossary,
-    sendTranscriptChunk,
-    sendTestSubtitle,
-    clearSubtitles,
-    exportSRT,
-    exportVTT,
+    sendTranscript,
+    hideSubtitles,
+    clearHistory,
   };
 }

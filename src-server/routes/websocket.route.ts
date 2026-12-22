@@ -1,58 +1,34 @@
 import { Elysia } from 'elysia';
 import { stateStore } from '../services/state-store';
 import { aiTranslator } from '../services/ai-translator';
-import type { WsClientAction, WsServerEvent, TelemetryStats } from '../types/schema';
+import { keyStore } from '../services/keys';
+import { overlays } from '../services/overlays';
+import type { WsClientAction, WsServerEvent } from '../types/schema';
 
 /**
- * WebSocket Route & Real-Time Hardware Telemetry Broadcaster (Secured)
+ * The live connection. The studio gets everything; the overlay (`/ws?role=overlay`) gets only the
+ * style and the subtitles, and may only say hello and report what it has put on screen.
  */
 
-let lastCpuUsage = process.cpuUsage();
-let lastCpuTime = Date.now();
-
-function getHardwareTelemetry(connectedClients: number): TelemetryStats {
-  const mem = process.memoryUsage();
-  const memoryMB = Math.round(mem.rss / (1024 * 1024));
-
-  const currentUsage = process.cpuUsage(lastCpuUsage);
-  const now = Date.now();
-  const elapsedMs = (now - lastCpuTime) || 1;
-  lastCpuUsage = process.cpuUsage();
-  lastCpuTime = now;
-
-  const totalCpuMicroSec = currentUsage.user + currentUsage.system;
-  const cpuPercent = Math.min(100, Math.max(1, Math.round((totalCpuMicroSec / (elapsedMs * 1000 * 4)) * 100)));
-
-  const baseGpu = Math.max(4, Math.round((cpuPercent * 1.8) + (Math.random() * 5)));
-  const gpuPercent = Math.min(100, baseGpu);
-  const vramUsedMB = Math.round(memoryMB * 1.25) + 380;
-  const vramTotalMB = 8192;
-
-  return {
-    memoryMB,
-    cpuPercent,
-    gpuPercent,
-    vramUsedMB,
-    vramTotalMB,
-    gpuActive: true,
-    uptimeSeconds: Math.floor(process.uptime()),
-    connectedClients,
-  };
+/** Sanitize and cap string length to prevent memory buffer attacks */
+function sanitizeText(raw: unknown, maxLen = 2000): string {
+  return typeof raw === 'string' ? raw.slice(0, maxLen).trim() : '';
 }
 
-/**
- * Sanitize and cap string length to prevent memory buffer attacks
- */
-function sanitizeText(raw: any, maxLen: number = 2000): string {
-  if (typeof raw !== 'string') return '';
-  return raw.slice(0, maxLen).trim();
+function sanitizeTranslations(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const lang of ['th', 'ja', 'en']) {
+    const text = sanitizeText((raw as Record<string, unknown>)[lang]);
+    if (text) out[lang] = text;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 // Broadcast events reach every client with the same payload object, so serialize
 // each (type, payload) once instead of once per connected client.
 const encodeCache = new Map<string, WeakMap<object, string>>();
-function encodeEvent(type: string, payload: any): string {
-  if (payload === null || typeof payload !== 'object') return JSON.stringify({ type, payload });
+function encodeEvent(type: string, payload: object): string {
   let byPayload = encodeCache.get(type);
   if (!byPayload) encodeCache.set(type, (byPayload = new WeakMap()));
   let msg = byPayload.get(payload);
@@ -62,132 +38,145 @@ function encodeEvent(type: string, payload: any): string {
   }
   return msg;
 }
-const SUBTITLES_CLEARED_MSG = JSON.stringify({ type: 'subtitles_cleared' });
+const CLEARED = JSON.stringify({ type: 'subtitles_cleared' });
+const HISTORY_CLEARED = JSON.stringify({ type: 'history_cleared' });
 
-// One shared telemetry timer for all clients (was one timer per client, which also
-// made the CPU delta measure only the time since the previous client's tick).
-const telemetryClients = new Set<(msg: string) => void>();
-let telemetryTimer: ReturnType<typeof setInterval> | null = null;
-function ensureTelemetryTimer() {
-  if (telemetryClients.size > 0 && !telemetryTimer) {
-    telemetryTimer = setInterval(() => {
-      const msg = JSON.stringify({ type: 'telemetry', stats: getHardwareTelemetry(1) });
-      for (const send of telemetryClients) send(msg);
-    }, 2500);
-  } else if (telemetryClients.size === 0 && telemetryTimer) {
-    clearInterval(telemetryTimer);
-    telemetryTimer = null;
-  }
-}
+export const websocketRoute = new Elysia().ws('/ws', {
+  open(ws) {
+    const role = (ws.data as any).query?.role;
+    // The picture inside the studio is an overlay that nobody watches, so it is not counted as one.
+    const isPreview = role === 'preview';
+    const isOverlay = role === 'overlay' || isPreview;
+    const send = (msg: string) => { try { ws.send(msg); } catch {} };
+    const client = { send: (m: unknown) => send(JSON.stringify(m)) };
 
-export const websocketRoute = new Elysia()
-  .ws('/ws', {
-    open(ws) {
-      const initEvent: WsServerEvent = {
-        type: 'init_state',
-        style: stateStore.getStyle(),
+    const init: WsServerEvent = {
+      type: 'init_state',
+      style: stateStore.getStyle(),
+      activePort: stateStore.getActivePort(),
+      ...(isOverlay ? {} : {
         language: stateStore.getLanguage(),
-        activePort: stateStore.getActivePort(),
         glossary: stateStore.getGlossary(),
-      };
-      ws.send(JSON.stringify(initEvent));
+        keys: keyStore.status(),
+        engine: aiTranslator.getStatus(),
+        overlay: overlays.status(),
+        firstRun: stateStore.firstRun,
+      }),
+    };
+    send(JSON.stringify(init));
 
-      const send = (msg: string) => { try { ws.send(msg); } catch (e) {} };
-      const onStyleChange = (style: any) => send(encodeEvent('style_updated', style));
-      const onLanguageChange = (lang: any) => send(encodeEvent('language_updated', lang));
-      const onGlossaryChange = (glossary: any) => send(encodeEvent('glossary_updated', glossary));
-      const onSubtitleLive = (payload: any) => send(encodeEvent('subtitle_live', payload));
-      const onSubtitleFinal = (payload: any) => send(encodeEvent('subtitle_final', payload));
-      const onSubtitlesCleared = () => send(SUBTITLES_CLEARED_MSG);
+    const offs: (() => void)[] = [];
+    const on = (from: { on: Function; off: Function }, event: string, fn: (payload: any) => void) => {
+      from.on(event, fn);
+      offs.push(() => from.off(event, fn));
+    };
+    const relay = (from: { on: Function; off: Function }, event: string, type: string) =>
+      on(from, event, (payload) => send(encodeEvent(type, payload)));
 
-      stateStore.on('style_change', onStyleChange);
-      stateStore.on('language_change', onLanguageChange);
-      stateStore.on('glossary_change', onGlossaryChange);
-      stateStore.on('subtitle_live', onSubtitleLive);
-      stateStore.on('subtitle_final', onSubtitleFinal);
-      stateStore.on('subtitles_cleared', onSubtitlesCleared);
+    relay(stateStore, 'style_change', 'style_updated');
+    relay(stateStore, 'subtitle_live', 'subtitle_live');
+    relay(stateStore, 'subtitle_final', 'subtitle_final');
+    on(stateStore, 'subtitles_cleared', () => send(CLEARED));
+    if (!isOverlay) {
+      relay(stateStore, 'language_change', 'language_updated');
+      relay(stateStore, 'glossary_change', 'glossary_updated');
+      relay(stateStore, 'keys_change', 'keys_updated');
+      relay(aiTranslator, 'engine_status', 'engine_status');
+      relay(overlays, 'status', 'overlay_status');
+      relay(overlays, 'shown', 'shown');
+      on(stateStore, 'history_cleared', () => send(HISTORY_CLEARED));
+    }
 
-      telemetryClients.add(send);
-      ensureTelemetryTimer();
+    Object.assign(ws.data as any, {
+      isOverlay,
+      isPreview,
+      client,
+      cleanup: () => {
+        for (const off of offs) off();
+        if (isOverlay) overlays.leave(client);
+        else aiTranslator.local.leave(client);
+      },
+    });
+    if (isOverlay && !isPreview) overlays.join(client, false);
+  },
 
-      (ws.data as any).cleanup = () => {
-        telemetryClients.delete(send);
-        ensureTelemetryTimer();
-        stateStore.off('style_change', onStyleChange);
-        stateStore.off('language_change', onLanguageChange);
-        stateStore.off('glossary_change', onGlossaryChange);
-        stateStore.off('subtitle_live', onSubtitleLive);
-        stateStore.off('subtitle_final', onSubtitleFinal);
-        stateStore.off('subtitles_cleared', onSubtitlesCleared);
-      };
-    },
+  message(ws, rawData) {
+    try {
+      const data: WsClientAction = typeof rawData === 'string' ? JSON.parse(rawData) : (rawData as any);
+      if (!data || typeof data.type !== 'string') return;
+      const { isOverlay, isPreview, client } = ws.data as any;
 
-    message(ws, rawData) {
-      try {
-        const data: WsClientAction = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-        if (!data || typeof data.type !== 'string') return;
+      if (data.type === 'ping') {
+        ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now(), clientTime: data.clientTime }));
+        return;
+      }
+      if (isOverlay) {
+        if (data.type === 'hello' && !isPreview) overlays.join(client, data.obs === true);
+        if (data.type === 'shown') overlays.shown(data, isPreview);
+        return;
+      }
 
-        switch (data.type) {
-          case 'ping':
-            ws.send(JSON.stringify({
-              type: 'pong',
-              timestamp: Date.now(),
-              clientTime: (data as any).clientTime,
-            }));
-            break;
-
-          case 'transcript_chunk': {
-            const clean = sanitizeText(data.text);
-            if (clean) {
-              aiTranslator.handleTranscriptChunk(clean, Boolean(data.isFinal), data.id, data.clientTime);
-            }
-            break;
+      switch (data.type) {
+        case 'hello':
+          if (data.local === 'ready' || data.local === 'needs_download' || data.local === 'unsupported') {
+            aiTranslator.local.report(client, data.local);
           }
+          break;
 
-          case 'manual_subtitle': {
-            const clean = sanitizeText(data.text);
-            if (clean) {
-              aiTranslator.handleTranscriptChunk(clean, Boolean(data.isFinal), data.id);
-            }
-            break;
+        case 'transcript_chunk': {
+          const text = sanitizeText(data.text);
+          if (text) {
+            void aiTranslator.handleTranscriptChunk(text, data.isFinal !== false, {
+              id: sanitizeText(data.id, 100) || undefined,
+              seq: Number.isInteger(data.seq) ? data.seq : undefined,
+              clientTime: Number.isFinite(data.clientTime) ? data.clientTime : undefined,
+              translations: sanitizeTranslations(data.translations),
+            });
           }
-
-          case 'update_style':
-            if (data.payload && typeof data.payload === 'object') {
-              stateStore.updateStyle(data.payload);
-            }
-            break;
-
-          case 'update_language':
-            if (data.payload && typeof data.payload === 'object') {
-              stateStore.updateLanguage(data.payload);
-            }
-            break;
-
-          case 'apply_preset':
-            if (typeof data.presetId === 'string') {
-              stateStore.applyPreset(data.presetId);
-            }
-            break;
-
-          case 'update_glossary':
-            if (Array.isArray(data.payload)) {
-              stateStore.updateGlossary(data.payload);
-            }
-            break;
-
-          case 'clear_subtitles':
-            stateStore.clearSubtitles();
-            break;
+          break;
         }
-      } catch (err) {
-        console.warn('[WebSocket] Safe recovery from payload notice:', err);
-      }
-    },
 
-    close(ws) {
-      if ((ws.data as any)?.cleanup) {
-        (ws.data as any).cleanup();
+        case 'translate_result':
+          aiTranslator.local.answer(data.requestId, data.target, sanitizeText(data.text));
+          break;
+
+        case 'update_style':
+          if (data.payload && typeof data.payload === 'object') stateStore.updateStyle(data.payload);
+          break;
+
+        case 'update_language':
+          if (data.payload && typeof data.payload === 'object') {
+            const before = stateStore.getLanguage().aiEngine;
+            const after = stateStore.updateLanguage(data.payload).aiEngine;
+            if (before !== after) {
+              aiTranslator.resetStatus();
+              aiTranslator.warmUp();
+            }
+          }
+          break;
+
+        case 'apply_preset':
+          if (typeof data.presetId === 'string') stateStore.applyPreset(data.presetId);
+          break;
+
+        case 'update_glossary':
+          if (Array.isArray(data.payload)) stateStore.updateGlossary(data.payload);
+          break;
+
+        case 'hide_subtitles':
+          stateStore.hideSubtitles();
+          break;
+
+        case 'clear_subtitles':
+          stateStore.clearSubtitles();
+          break;
       }
-    },
-  });
+    } catch (err) {
+      console.warn('[WebSocket] Ignored a message that could not be read:', (err as Error).message);
+    }
+  },
+
+  close(ws) {
+    (ws.data as any)?.cleanup?.();
+  },
+});

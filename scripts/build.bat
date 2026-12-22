@@ -1,43 +1,25 @@
 @echo off
 setlocal
 cd /d "%~dp0\.."
-title Building VTuber AI Subtitle & Live Translator .EXE
-
-echo ========================================================
-echo   VTuber Real-Time AI Subtitle & Live Translator (.EXE)
-echo   1-Click Build Automation Script
-echo ========================================================
-echo.
+title Building VTuber Subtitle Studio
 
 where bun >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [ERROR] Bun is not installed or not in PATH!
-    echo Please install Bun from https://bun.sh
+    echo Bun is not installed. Get it from https://bun.sh and run this again.
     pause
     exit /b 1
 )
 
-echo [1/3] Installing dependencies...
-call bun install
-if %errorlevel% neq 0 (
-    echo [ERROR] bun install failed!
-    pause
-    exit /b 1
-)
+call bun install --frozen-lockfile || goto failed
+call bun run package --edition free --no-installer || goto failed
 
 echo.
-echo [2/3] Compiling standalone .EXE and assets...
-call bun run scripts/build-exe.ts
-if %errorlevel% neq 0 (
-    echo [ERROR] Compilation failed!
-    pause
-    exit /b 1
-)
-
-echo.
-echo ========================================================
-echo   BUILD SUCCESSFUL!
-echo   Output located in: dist\vtuber-subtitle-server.exe
-echo ========================================================
-echo.
+echo The program is in dist\windows-free. Open VTuber-Subtitle-Studio.exe there.
 pause
+exit /b 0
+
+:failed
+echo.
+echo The build did not finish. The lines above say why.
+pause
+exit /b 1

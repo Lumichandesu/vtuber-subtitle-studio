@@ -160,3 +160,45 @@ Measured on 2026-12-15, Linux, Bun 1.4.4, with `bun scripts/bench-translation-ca
 The glossary dialog copied the glossary when the page first loaded, before the saved list had arrived from the server.
 Opening it showed an empty list, and adding a word saved a glossary with only that word, so earlier entries were lost.
 The dialog now reads the current list.
+
+# Performance report: 1.0.6 (from speaking to the subtitle on screen)
+
+Measured on 2026-12-22 on GitHub's Windows Server 2025 runner with Chrome 159, using `bun scripts/e2e/latency.ts`.
+A recording is played into Chrome as the microphone (three Japanese sentences, four English ones). Speech start and
+end come from the microphone's signal, "on screen" from the overlay page in the frame after its text changed, all with
+one clock. "Before" is 1.0.5 with the same recording. It listened to the system's default mic only, which the test PC
+does not have, so the test handed it the recording's track; that can only help it. One run each, so read these as sizes,
+not exact values.
+
+| Median, Japanese and English | 1.0.5 | 1.0.6 |
+|---|---|---|
+| First word on screen after you start to speak | 0.59 s, 0.38 s | 0.51 s, 0.28 s |
+| Whole sentence with both translations after you stop | 1.23 s, 1.09 s | 0.22 s, 0.07 s |
+| Slowest sentence of the seven | 2.2 s | 0.23 s |
+| Sentences that ended up whole in one subtitle | 3 of 7 (others were split or lost their last word) | 7 of 7 |
+| Translation of one sentence (browser's own translator) | asked an undocumented Google address | 5 to 35 ms on this PC |
+
+Thai was measured on 1.0.6 only (three sentences, Windows' own Thai voice): first word after 0.52 s, translation into
+Japanese and English 0.10 s after the end of speech.
+
+With the studio minimised, 1.0.6 gives the same times (first word 0.50 s, translation 0.10 s, three sentences).
+
+## Where the time goes
+
+- The first word (about 0.3 to 0.5 s) is the browser's speech recognition, which works on Google's servers. The app adds
+  about 5 to 30 ms after it. Nothing in this app can make that part faster, and a slow connection makes it longer.
+- With your own key, the translation takes as long as the service needs. It is measured and shown when the key is tested.
+  Not measured here, since it needs a real key.
+
+## What changed
+
+1. The spoken line goes on screen as soon as the browser hears it; the translation joins it. Before, the line waited for
+   its translation.
+2. One recogniser listens without a break. Two that took turns lost words at each change.
+3. Translation runs in the browser on this PC. At most one translation of an unfinished line is under way, and an answer
+   to older words never replaces a newer one.
+4. The overlay fades out but no longer fades in, and changes its lines in place.
+5. Timers run in a worker, so a minimised studio keeps its pace.
+
+The figures the studio used to show (under 40 ms, under 30 ms, GPU, video memory) were not measured and are gone. It now
+shows the measured time of the latest line.

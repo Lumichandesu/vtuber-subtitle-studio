@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { BookOpen, Plus, Trash2, X, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookOpen, Plus, Trash2, ArrowRight } from 'lucide-react';
 import type { GlossaryItem } from '../../src-server/types/schema';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
+import { Modal } from './Modal';
 
 interface GlossaryModalProps {
   isOpen: boolean;
@@ -25,15 +26,6 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
   const [newPattern, setNewPattern] = useState('');
   const [newReplacement, setNewReplacement] = useState('');
   const [newLang, setNewLang] = useState('th');
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -61,28 +53,8 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 bg-[var(--scrim)] flex items-center justify-center p-4 z-50 animate-fadeIn"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div role="dialog" aria-modal="true" aria-labelledby="glossary-title" className="modal-card p-6 max-w-2xl w-full space-y-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="step-badge step-pink" aria-hidden="true">
-              <BookOpen className="w-4 h-4" />
-            </span>
-            <div>
-              <h2 id="glossary-title" className="panel-title">{t.glossaryModalTitle}</h2>
-              <p className="panel-desc">{t.glossaryModalDesc}</p>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label={t.closeBtn}>
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-
+    <Modal title={t.glossaryModalTitle} desc={t.glossaryModalDesc} icon={<BookOpen className="w-4 h-4" />} tone="step-pink" closeLabel={t.closeBtn} onClose={onClose}>
+      <div className="space-y-5">
         <form onSubmit={handleAddItem} className="box grid grid-cols-1 sm:grid-cols-12 gap-2">
           <input
             type="text"
@@ -147,6 +119,6 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

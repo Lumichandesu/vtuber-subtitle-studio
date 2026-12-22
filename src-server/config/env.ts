@@ -11,8 +11,6 @@ export interface AppEnvConfig {
   PORT: number;
   HOST: string;
   IS_DEV: boolean;
-  GEMINI_API_KEY?: string;
-  OPENAI_API_KEY?: string;
   AUDIO_SAMPLE_RATE: number;
   DEFAULT_VAD_THRESHOLD: number;
 }
@@ -45,10 +43,13 @@ export async function isPortAvailable(port: number, host = '127.0.0.1'): Promise
 /**
  * Discovers the first free port starting from the default port.
  */
-export async function getAvailablePort(startPort = DEFAULT_PORT, maxAttempts = 50): Promise<number> {
+export async function getAvailablePort(startPort = DEFAULT_PORT, maxAttempts = 50, lastPort?: number): Promise<number> {
   // Allow manual override via PORT environment variable if provided
   const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : startPort;
-  
+
+  // The port from last time comes first, so the address saved in OBS keeps working.
+  if (!process.env.PORT && lastPort && (await isPortAvailable(lastPort))) return lastPort;
+
   for (let port = envPort; port < envPort + maxAttempts; port++) {
     const free = await isPortAvailable(port);
     if (free) {
@@ -57,8 +58,12 @@ export async function getAvailablePort(startPort = DEFAULT_PORT, maxAttempts = 5
     console.warn(`[Anti-Collision] Port ${port} is occupied. Probing port ${port + 1}...`);
   }
   
-  // Windows can reserve whole port ranges (Hyper-V/WSL excluded ranges), so fall back to a port the OS picks.
-  console.warn(`[Anti-Collision] No free port in ${envPort}-${envPort + maxAttempts - 1}; asking the OS for one.`);
+  // Windows can reserve whole port ranges (Hyper-V/WSL excluded ranges). Try a few far apart before
+  // taking whatever the OS picks.
+  for (const port of [28890, 38890, 8890]) {
+    if (await isPortAvailable(port)) return port;
+  }
+  console.warn(`[Anti-Collision] No free port in ${envPort}-${envPort + maxAttempts - 1}; trying others.`);
   return new Promise((resolve, reject) => {
     const probe = net.createServer()
       .once('error', reject)
@@ -73,8 +78,6 @@ export const ENV: AppEnvConfig = {
   PORT: DEFAULT_PORT,
   HOST,
   IS_DEV,
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
-  OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
   AUDIO_SAMPLE_RATE: 16000, // 16kHz PCM standard for STT
   DEFAULT_VAD_THRESHOLD: 0.015,
 };

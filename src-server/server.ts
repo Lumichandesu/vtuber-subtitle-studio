@@ -5,10 +5,12 @@ import fs from 'fs';
 import { getAvailablePort, ENV } from './config/env';
 import { allowedCorsOrigins, rejectForeignRequest } from './config/local-origin';
 import { isSafePath } from './config/safe-path';
-import { stateStore } from './services/state-store';
+import { CONFIG_FILE_PATH, stateStore } from './services/state-store';
 import { aiTranslator } from './services/ai-translator';
+import { keyStore } from './services/keys';
 import { configRoute } from './routes/config.route';
 import { websocketRoute } from './routes/websocket.route';
+import { PROVIDER_IDS } from './services/engines';
 
 function findDir(candidates: string[]): string | null {
   for (const c of candidates) {
@@ -46,18 +48,50 @@ function fileResponse(filePath: string, contentType: string, cacheControl = 'no-
   });
 }
 
+/** Reads the saved API keys, and moves any that an older version kept in the settings file. */
+async function loadKeys() {
+  const legacy = stateStore.getLegacyKeys();
+  try {
+    await keyStore.load(legacy);
+    // Saving the settings now leaves the old keys out of the file.
+    if (legacy.gemini || legacy.openai) stateStore.saveNow();
+  } catch (err) {
+    console.warn('[Keys] Could not read the saved API keys:', (err as Error).message);
+  }
+}
+
+/** Ends the server when the launcher that started it is gone, so it never runs on unseen. */
+function stopWithParent() {
+  const parent = Number(process.env.VSS_PARENT_PID);
+  if (!parent) return;
+  setInterval(() => {
+    try {
+      process.kill(parent, 0);
+    } catch {
+      process.exit(0);
+    }
+  }, 3000).unref();
+}
+
 async function bootstrap() {
-  const activePort = await getAvailablePort(ENV.PORT);
+  // The uninstaller runs this when the user asks to remove their data too.
+  if (process.argv.includes('--forget-keys')) {
+    for (const id of PROVIDER_IDS) await keyStore.remove(id).catch(() => {});
+    process.exit(0);
+  }
+  const [activePort] = await Promise.all([getAvailablePort(ENV.PORT, 50, stateStore.getLastPort()), loadKeys()]);
   stateStore.setActivePort(activePort);
 
   const cwd = process.cwd();
   const exeDir = path.dirname(process.execPath);
 
-  // Write active_port.txt so desktop launcher always knows exact port
-  try {
-    fs.writeFileSync(path.join(cwd, 'active_port.txt'), String(activePort));
-    fs.writeFileSync(path.join(exeDir, 'active_port.txt'), String(activePort));
-  } catch (err) {}
+  // The launcher reads the port from here. An installed program keeps it with its settings.
+  const portFolders = process.env.VSS_CONFIG_PATH ? [path.dirname(CONFIG_FILE_PATH)] : [cwd, exeDir];
+  for (const folder of portFolders) {
+    try {
+      fs.writeFileSync(path.join(folder, 'active_port.txt'), String(activePort));
+    } catch {}
+  }
 
   const uiCandidates = [
     path.resolve(cwd, 'ui'),
@@ -91,6 +125,12 @@ async function bootstrap() {
 
     // Health ping endpoint for launcher socket probe
     .get('/ping', () => ({ status: 'ok', port: activePort, time: Date.now() }))
+
+    // The launcher closes the program with this, so settings changed a moment ago are still saved.
+    .post('/api/shutdown', () => {
+      setTimeout(() => process.exit(0), 50);
+      return { success: true };
+    })
 
     // Static OBS overlay endpoint
     .get('/overlay', () => {
@@ -171,17 +211,14 @@ async function bootstrap() {
   });
   // Network warm-up waits until the app answers, so it never slows the start.
   setTimeout(() => aiTranslator.warmUp(), 0);
+  process.on('exit', () => stateStore.saveIfPending());
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));
+  stopWithParent();
 
   console.log(`
-  🖤 ======================================================= 🖤
-     VTUBER REAL-TIME OBS AI SUBTITLE STUDIO PRO (SECURED)
-     Simultaneous Support: Thai (TH) ✦ Japanese (JP) ✦ English (EN)
-  🖤 ======================================================= 🖤
-  🚀 Desktop App GUI:    http://127.0.0.1:${activePort}
-  📺 OBS Overlay URL:    http://127.0.0.1:${activePort}/overlay
-  ⚡ WebSocket Endpoint: ws://127.0.0.1:${activePort}/ws
-  ⚙️  Config REST API:    http://127.0.0.1:${activePort}/api/config
-  🖤 ======================================================= 🖤
+  VTuber Subtitle Studio
+  Studio:      http://127.0.0.1:${activePort}
+  OBS overlay: http://127.0.0.1:${activePort}/overlay
   `);
 
   return app;

@@ -7,7 +7,7 @@ import { renderToString } from 'react-dom/server';
 (globalThis as any).localStorage = { getItem: () => null, setItem: () => {} };
 (globalThis as any).window = globalThis;
 const { App } = await import('../src-ui/App');
-const { LevelMeter } = await import('../src-ui/components/MicTestStudio');
+const { LevelMeter } = await import('../src-ui/components/LevelMeter');
 const { createLevelStore } = await import('../src-ui/hooks/levelStore');
 const { UI_TRANSLATIONS } = await import('../src-ui/i18n/translations');
 const time = (f: () => unknown, n = 300) => { for (let i = 0; i < 30; i++) f(); const t = performance.now(); for (let i = 0; i < n; i++) f(); return (performance.now() - t) / n; };

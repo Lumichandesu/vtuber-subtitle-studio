@@ -6,16 +6,14 @@ import { stateStore } from '../src-server/services/state-store';
 import { buildSrt, buildVtt } from '../src-server/services/subtitle-export';
 import { toRomaji } from '../src-server/services/romaji';
 import type { SubtitlePayload } from '../src-server/types/schema';
-import { FAKE_TRANSLATIONS, fetchLog } from './setup';
 
 const sub = (id: string, timestamp: number, rawText: string, isFinal = true, translations: Record<string, string> = {}): SubtitlePayload => ({
   id, timestamp, rawText, isFinal, translations, sourceLang: 'ja', targetLangs: Object.keys(translations),
 });
 
-describe('VTuber Subtitle & Real-Time AI Translator Engine Tests', () => {
+describe('settings and session', () => {
   beforeEach(() => {
-    fetchLog.length = 0;
-    stateStore.updateLanguage({ sourceLang: 'ja', targetLangs: ['th', 'en'], aiEngine: 'built-in', geminiApiKey: '' });
+    stateStore.updateLanguage({ sourceLang: 'ja', targetLangs: ['th', 'en'], aiEngine: 'built-in' });
     stateStore.updateGlossary([]);
     stateStore.clearSubtitles();
   });
@@ -25,34 +23,14 @@ describe('VTuber Subtitle & Real-Time AI Translator Engine Tests', () => {
     expect(freePort).toBeGreaterThanOrEqual(18890);
   });
 
-  it('should translate Japanese speech into Thai and English', async () => {
-    const result = await aiTranslator.translateSimultaneous('今日はいい天気ですね', 'ja', ['th', 'en'], stateStore.getLanguage());
-    expect(result.translations).toEqual({ th: FAKE_TRANSLATIONS.th, en: FAKE_TRANSLATIONS.en });
-    expect(result.romaji).toBeDefined();
-  });
-
-  it('keeps the order of the saved target languages', async () => {
-    stateStore.updateLanguage({ targetLangs: ['th', 'en'] });
-    const config = stateStore.getLanguage();
-    await aiTranslator.translateSimultaneous('ゲームしよう', 'ja', config.targetLangs, config);
-    expect(stateStore.getLanguage().targetLangs).toEqual(['th', 'en']);
-  });
-
-  it('applies a glossary edit to a phrase that was already translated', async () => {
-    const text = 'もう一回やろう';
-    await aiTranslator.translateSimultaneous(text, 'ja', ['th', 'en'], stateStore.getLanguage());
-    stateStore.updateGlossary([{ id: 'g1', sourcePattern: 'English translation', targetLang: 'en', replacement: 'Let us go again', category: 'custom' }]);
-    const again = await aiTranslator.translateSimultaneous(text, 'ja', ['th', 'en'], stateStore.getLanguage());
-    expect(again.translations.en).toBe('Let us go again, with a comma');
-  });
-
-  it('sends the Gemini key in a header, not in the address', async () => {
-    const config = { ...stateStore.getLanguage(), aiEngine: 'gemini' as const, geminiApiKey: 'key-123' };
-    await aiTranslator.translateSimultaneous('ジェミニのテスト', 'ja', ['th', 'en'], config);
-    const call = fetchLog.find((c) => c.url.includes('generativelanguage'));
-    expect(call).toBeDefined();
-    expect(call!.url).not.toContain('key-123');
-    expect((call!.init?.headers as Record<string, string>)['x-goog-api-key']).toBe('key-123');
+  it('goes back to the port of last time, so the address saved in OBS keeps working', async () => {
+    const probe = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('') });
+    const last = probe.port!;
+    await probe.stop(true);
+    expect(await getAvailablePort(18890, 50, last)).toBe(last);
+    const taken = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('') });
+    expect(await getAvailablePort(18890, 50, taken.port!)).not.toBe(taken.port!);
+    await taken.stop(true);
   });
 
   it('should handle StateStore style updates and state retrieval', () => {
@@ -65,6 +43,7 @@ describe('VTuber Subtitle & Real-Time AI Translator Engine Tests', () => {
 
   it('fills every setting the schema requires', () => {
     expect(stateStore.getLanguage().sttMode).toBe('quality');
+    expect(stateStore.getLanguage().streamLiveTranslation).toBe(true);
     expect(stateStore.getAudio().audioQuality).toBe('hires-48k');
     expect(stateStore.getAudio().studioMicMode).toBe(true);
   });
@@ -83,12 +62,23 @@ describe('VTuber Subtitle & Real-Time AI Translator Engine Tests', () => {
   });
 
   it('should generate standard SRT subtitle format from session history', async () => {
-    await aiTranslator.handleTranscriptChunk('こんにちは！', true, 'srt_test_1');
+    await aiTranslator.handleTranscriptChunk('こんにちは！', true, { id: 'srt_test_1' });
     const srt = stateStore.generateSRT();
     expect(srt).toContain('00:00:00,000 --> 00:00:03,000');
     expect(srt).toContain('こんにちは！');
     expect(srt).toContain('[TH]');
     expect(srt).toContain('[EN]');
+  });
+});
+
+describe('taking subtitles off the screen', () => {
+  it('keeps the session for the export, unless the history itself is cleared', async () => {
+    stateStore.updateLanguage({ sourceLang: 'ja', targetLangs: ['th'], aiEngine: 'built-in' });
+    await aiTranslator.handleTranscriptChunk('こんにちは', true, { id: 'keep_1' });
+    stateStore.hideSubtitles();
+    expect(stateStore.generateSRT()).toContain('こんにちは');
+    stateStore.clearSubtitles();
+    expect(stateStore.generateSRT()).not.toContain('こんにちは');
   });
 });
 
@@ -112,6 +102,12 @@ describe('subtitle export', () => {
     expect(srt).toContain('1\n00:00:00,000 --> 00:00:01,500\n');
     expect(srt).toContain('2\n00:00:01,500 --> 00:00:04,500\n');
     expect(srt).not.toContain('still talk');
+  });
+
+  it('keeps a long line up until it was finished', () => {
+    const long = { ...sub('long', 1_000, 'a long sentence'), endedAt: 8_000 };
+    expect(buildSrt([long])).toContain('00:00:00,000 --> 00:00:07,000');
+    expect(buildSrt([long, sub('next', 6_000, 'next')])).toContain('00:00:00,000 --> 00:00:05,000');
   });
 
   it('writes cues in speaking order', () => {

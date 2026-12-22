@@ -36,15 +36,15 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: opacity 0.3s ease-out;
       opacity: 0;
-      transform: translateY(15px) scale(0.99);
-      will-change: transform, opacity;
+      will-change: opacity;
     }
 
+    /* A new line is readable on its first frame; only leaving is animated. */
     #overlay-container.visible {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transition-duration: 0s;
     }
 
     #subtitle-card {
@@ -59,7 +59,6 @@
       -webkit-backdrop-filter: blur(14px);
       border: 1.5px solid rgba(255, 255, 255, 0.2);
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7), 0 0 15px rgba(255, 255, 255, 0.1);
-      transition: all 0.2s ease;
       max-width: 95%;
       text-align: center;
     }
@@ -99,10 +98,6 @@
       line-height: 1.25;
       letter-spacing: 0.3px;
       word-break: break-word;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -119,7 +114,11 @@
       border-radius: 6px;
       background: rgba(0, 0, 0, 0.45);
       border: 1px solid rgba(255, 255, 255, 0.25);
+      vertical-align: middle;
+      text-shadow: none;
+      color: #ffffff;
     }
+    .lang-badge[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -135,6 +134,16 @@
   </div>
 
   <script>
+    // ?preview=1 is the picture of the stream inside the studio: with nothing to show it holds a
+    // sample line, so the look can be set before anyone speaks. OBS never opens it that way.
+    const params = new URLSearchParams(location.search);
+    const isPreview = params.get('preview') === '1';
+    const SAMPLE = {
+      th: { rawText: 'สวัสดีทุกคน ขอบคุณที่แวะมาดูสตรีมนะ', romaji: '' },
+      ja: { rawText: 'みなさん、今日も配信に来てくれてありがとう', romaji: 'Minasan, kyou mo haishin ni kite kurete arigatou' },
+      en: { rawText: 'Hi everyone, thanks for stopping by the stream', romaji: '' },
+    };
+
     let ws = null;
     let autoFadeTimer = null;
     let currentStyle = {
@@ -153,6 +162,7 @@
       padding: 16,
       layoutPreset: 'stacked',
       alignment: 'center',
+      prefixStyle: 'code',
       autoFadeSeconds: 6,
       showSourceText: true,
       showRomaji: false,
@@ -228,93 +238,140 @@
       romajiLine.style.display = currentStyle.showRomaji && romajiLine.textContent ? 'block' : 'none';
     }
 
+    let shownId = null;
+    let shownSeq = -1;
+    let clearTimer = null;
+    const lines = new Map(); // language -> { row, text }
+
     function clearOverlay() {
       container.classList.remove('visible');
-      if (autoFadeTimer) {
-        clearTimeout(autoFadeTimer);
-        autoFadeTimer = null;
-      }
-      setTimeout(() => {
+      clearTimeout(autoFadeTimer);
+      clearTimeout(clearTimer);
+      autoFadeTimer = null;
+      clearTimer = setTimeout(() => {
         sourceContent.textContent = '';
-        translationsBox.innerHTML = '';
+        translationsBox.textContent = '';
         romajiLine.textContent = '';
+        lines.clear();
+        shownId = null;
+        showSample();
       }, 300);
     }
 
+    function showSample() {
+      if (!isPreview || shownId !== null) return;
+      const source = SAMPLE[params.get('source')] ? params.get('source') : 'ja';
+      const targets = (params.get('targets') || 'th,en').split(',').filter((l) => SAMPLE[l] && l !== source);
+      sourceContent.textContent = SAMPLE[source].rawText;
+      romajiLine.textContent = SAMPLE[source].romaji;
+      romajiLine.style.display = SAMPLE[source].romaji && currentStyle.showRomaji ? 'block' : 'none';
+      renderTranslations(Object.fromEntries(targets.map((l) => [l, SAMPLE[l].rawText])));
+      container.classList.add('visible');
+    }
+
+    function styleLine(row, lang) {
+      const color = lang === 'th' ? currentStyle.secondaryTextColor : currentStyle.thirdTextColor;
+      const ow = Math.max(2, currentStyle.outlineWidth - 1);
+      const oc = currentStyle.outlineColor;
+      row.style.fontSize = `${currentStyle.translationFontSize}px`;
+      row.style.color = color;
+      row.querySelector('.lang-badge').hidden = currentStyle.prefixStyle === 'none';
+      row.style.textShadow = `
+        -${ow}px -${ow}px 0 ${oc},
+         ${ow}px -${ow}px 0 ${oc},
+        -${ow}px  ${ow}px 0 ${oc},
+         ${ow}px  ${ow}px 0 ${oc},
+         0 0 ${currentStyle.glowBlur}px ${color}88
+      `;
+    }
+
+    function renderTranslations(translations) {
+      const wanted = Object.entries(translations || {}).filter(([, text]) => text);
+      for (const [lang, line] of lines) {
+        if (!wanted.some(([l]) => l === lang)) {
+          line.row.remove();
+          lines.delete(lang);
+        }
+      }
+      for (const [lang, text] of wanted) {
+        let line = lines.get(lang);
+        if (!line) {
+          const row = document.createElement('div');
+          row.className = 'translation-line';
+          const badge = document.createElement('span');
+          badge.className = 'lang-badge';
+          badge.textContent = `[${lang === 'ja' ? 'JP' : lang.toUpperCase()}]`;
+          const span = document.createElement('span');
+          const flow = document.createElement('div'); // one child, so the two-line limit counts label and text together
+          flow.append(badge, span);
+          row.append(flow);
+          styleLine(row, lang);
+          line = { row, text: span };
+          lines.set(lang, line);
+        }
+        if (line.text.textContent !== text) line.text.textContent = text;
+        translationsBox.append(line.row); // keeps the order the languages were picked in
+      }
+    }
+
     function renderSubtitle(subtitle) {
-      if (!subtitle || (!subtitle.rawText && (!subtitle.translations || Object.keys(subtitle.translations).length === 0))) {
+      if (!subtitle || (!subtitle.rawText && !Object.keys(subtitle.translations || {}).length)) {
         clearOverlay();
         return;
       }
+      const seq = subtitle.seq || 0;
+      if (subtitle.id === shownId && seq < shownSeq) return; // an older version of the same line
+      shownId = subtitle.id;
+      shownSeq = seq;
+      clearTimeout(autoFadeTimer);
+      clearTimeout(clearTimer);
+      autoFadeTimer = null;
 
-      if (autoFadeTimer) {
-        clearTimeout(autoFadeTimer);
-        autoFadeTimer = null;
-      }
-
-      if (subtitle.romaji && currentStyle.showRomaji) {
-        romajiLine.textContent = subtitle.romaji;
-        romajiLine.style.display = 'block';
-      } else {
-        romajiLine.style.display = 'none';
-      }
-
+      romajiLine.textContent = subtitle.romaji || '';
+      romajiLine.style.display = subtitle.romaji && currentStyle.showRomaji ? 'block' : 'none';
       sourceContent.textContent = subtitle.rawText || '';
-
-      translationsBox.innerHTML = '';
-      if (subtitle.translations && Object.keys(subtitle.translations).length > 0) {
-        for (const [lang, text] of Object.entries(subtitle.translations)) {
-          if (!text) continue;
-          const line = document.createElement('div');
-          line.className = `translation-line`;
-          line.style.fontSize = `${currentStyle.translationFontSize}px`;
-
-          const ow = Math.max(2, currentStyle.outlineWidth - 1);
-          const oc = currentStyle.outlineColor;
-          line.style.textShadow = `
-            -${ow}px -${ow}px 0 ${oc},
-             ${ow}px -${ow}px 0 ${oc},
-            -${ow}px  ${ow}px 0 ${oc},
-             ${ow}px  ${ow}px 0 ${oc},
-             0 0 ${currentStyle.glowBlur}px ${lang === 'th' ? currentStyle.secondaryTextColor : currentStyle.thirdTextColor}88
-          `;
-          line.style.color = lang === 'th' ? currentStyle.secondaryTextColor : currentStyle.thirdTextColor;
-
-          const badge = document.createElement('span');
-          badge.className = 'lang-badge';
-          badge.textContent = `[${lang.toUpperCase()}]`;
-
-          const spanText = document.createElement('span');
-          spanText.textContent = text;
-
-          line.appendChild(badge);
-          line.appendChild(spanText);
-          translationsBox.appendChild(line);
-        }
-      }
-
+      renderTranslations(subtitle.translations);
       container.classList.add('visible');
+      reportShown(subtitle.id, seq, lines.size > 0 && subtitle.translatedSeq === seq);
 
+      // A finished line leaves after its time, counted again from when its translation arrives.
       if (subtitle.isFinal && currentStyle.autoFadeSeconds > 0) {
-        autoFadeTimer = setTimeout(() => {
-          clearOverlay();
-        }, currentStyle.autoFadeSeconds * 1000);
+        autoFadeTimer = setTimeout(clearOverlay, currentStyle.autoFadeSeconds * 1000);
       }
+    }
+
+    /** Tells the studio when this line really reached the screen: after the next painted frame. */
+    function reportShown(id, seq, translated) {
+      requestAnimationFrame(() => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => send({ type: 'shown', id, seq, translated, at: Date.now() });
+        channel.port2.postMessage(0);
+      });
+    }
+
+    function send(message) {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
     }
 
     function connectWebSocket() {
       const host = window.location.host || '127.0.0.1:18890';
-      const wsUrl = `ws://${host}/ws`;
+      let retried = false;
+      const retry = () => {
+        if (retried) return;
+        retried = true;
+        clearOverlay();
+        setTimeout(connectWebSocket, 1000);
+      };
 
       try {
-        ws = new WebSocket(wsUrl);
+        ws = new WebSocket(`ws://${host}/ws?role=${isPreview ? 'preview' : 'overlay'}`);
       } catch (e) {
-        clearOverlay();
-        setTimeout(connectWebSocket, 1500);
+        retry();
         return;
       }
 
-      ws.onopen = () => {};
+      // OBS gives every browser source window.obsstudio, so the studio can tell OBS from a browser tab.
+      ws.onopen = () => send({ type: 'hello', role: 'overlay', obs: Boolean(window.obsstudio) });
 
       ws.onmessage = (event) => {
         try {
@@ -322,9 +379,12 @@
           switch (data.type) {
             case 'init_state':
               applyStyles(data.style);
+              showSample();
               break;
             case 'style_updated':
               applyStyles(data.payload);
+              for (const [lang, line] of lines) styleLine(line.row, lang);
+              showSample();
               break;
             case 'subtitle_live':
             case 'subtitle_final':
@@ -339,13 +399,8 @@
         }
       };
 
-      ws.onclose = () => {
-        clearOverlay();
-        setTimeout(connectWebSocket, 1500);
-      };
-
+      ws.onclose = retry;
       ws.onerror = () => {
-        clearOverlay();
         try { ws.close(); } catch (e) {}
       };
     }

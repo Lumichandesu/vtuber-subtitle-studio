@@ -1,4 +1,7 @@
 import { t, type Static } from 'elysia';
+import type { ProviderId } from '../services/engines/types';
+import type { KeyStatus } from '../services/key-store';
+import type { EngineStatus } from '../services/ai-translator';
 
 /**
  * TypeBox Schemas & TypeScript Type Definitions
@@ -17,7 +20,16 @@ export const SubtitlePayloadSchema = t.Object({
   romaji: t.Optional(t.String()),
   isFinal: t.Boolean(),
   confidence: t.Optional(t.Number()),
+  /** From when the line was heard to when this translation was ready, measured, in ms. */
   latencyMs: t.Optional(t.Number()),
+  /** Goes up with every new version of the same line. */
+  seq: t.Optional(t.Number()),
+  /** The version the translations belong to; lower than `seq` while a newer one is on its way. */
+  translatedSeq: t.Optional(t.Number()),
+  /** When the line was finished; `timestamp` is when it began. */
+  endedAt: t.Optional(t.Number()),
+  /** The line is finished and its translation is still on its way. */
+  pending: t.Optional(t.Boolean()),
 });
 
 export type SubtitlePayload = Static<typeof SubtitlePayloadSchema>;
@@ -88,19 +100,19 @@ export const TranslationConfigSchema = t.Object({
   ], { default: 'ja' }),
   targetLangs: t.Array(t.String(), { default: ['th', 'en'] }),
   aiEngine: t.Union([
-    t.Literal('built-in'),
+    t.Literal('built-in'), // the translator in Chrome and Edge: no key, runs on this PC
     t.Literal('gemini'),
+    t.Literal('google-cloud'),
     t.Literal('openai'),
-    t.Literal('web-speech'),
   ], { default: 'built-in' }),
   sttMode: t.Union([
-    t.Literal('quality'), // Studio Hi-Res Quality Mode (High Accuracy, Pristine Audio)
-    t.Literal('speed'),   // Ultra-Fast Speed Mode (< 30ms Real-Time)
+    t.Literal('quality'), // waits for the recogniser's own end of sentence
+    t.Literal('speed'),   // ends a line after a short pause
   ], { default: 'quality' }),
-  geminiApiKey: t.Optional(t.String()),
-  openaiApiKey: t.Optional(t.String()),
-  modelName: t.Optional(t.String({ default: 'gemini-2.5-flash' })),
-  systemPrompt: t.Optional(t.String()),
+  // API keys are never part of the settings: see services/key-store.ts.
+  geminiModel: t.Optional(t.String()),
+  openaiModel: t.Optional(t.String()),
+  /** Translate while the line is still being spoken. */
   streamLiveTranslation: t.Boolean({ default: true }),
 });
 
@@ -128,37 +140,52 @@ export type AudioConfig = Static<typeof AudioConfigSchema>;
 export type { StylePreset } from './presets';
 export { BUILT_IN_PRESETS } from './presets';
 
-export interface TelemetryStats {
-  memoryMB: number;
-  cpuPercent: number;
-  gpuPercent: number;
-  vramUsedMB: number;
-  vramTotalMB: number;
-  gpuActive: boolean;
-  uptimeSeconds: number;
-  connectedClients: number;
-  latencyMs?: number;
+/** Who is watching the overlay right now. */
+export interface OverlayStatus {
+  /** Overlay pages open anywhere, a browser tab included. */
+  overlays: number;
+  /** Overlay pages open inside OBS. */
+  obs: number;
 }
 
-export type WsClientAction = 
+export type WsClientAction =
   | { type: 'ping'; clientTime?: number }
-  | { type: 'audio_chunk'; data: string; sampleRate?: number }
-  | { type: 'transcript_chunk'; text: string; isFinal?: boolean; id?: string; clientTime?: number }
+  | { type: 'hello'; role: 'studio' | 'overlay'; obs?: boolean; local?: 'ready' | 'needs_download' | 'unsupported' }
+  | { type: 'transcript_chunk'; text: string; isFinal?: boolean; id?: string; seq?: number; clientTime?: number; translations?: Record<string, string> }
+  | { type: 'translate_result'; requestId: number; target: string; text?: string }
+  | { type: 'shown'; id: string; seq: number; translated: boolean; at: number }
   | { type: 'update_style'; payload: Partial<StyleConfig> }
   | { type: 'update_language'; payload: Partial<TranslationConfig> }
-  | { type: 'manual_subtitle'; payload: Partial<SubtitlePayload>; text?: string; isFinal?: boolean; id?: string }
+  /** Takes the text off the overlay and keeps the session's lines. */
+  | { type: 'hide_subtitles' }
   | { type: 'clear_subtitles' }
   | { type: 'apply_preset'; presetId: string }
   | { type: 'update_glossary'; payload: GlossaryItem[] };
 
 export type WsServerEvent =
   | { type: 'pong'; timestamp: number; clientTime?: number }
-  | { type: 'init_state'; style: StyleConfig; language: TranslationConfig; activePort: number; glossary: GlossaryItem[] }
+  | {
+      type: 'init_state';
+      style: StyleConfig;
+      activePort: number;
+      /** The rest goes to the studio only, never to the overlay. */
+      language?: TranslationConfig;
+      glossary?: GlossaryItem[];
+      keys?: Record<ProviderId, KeyStatus>;
+      engine?: EngineStatus;
+      overlay?: OverlayStatus;
+      firstRun?: boolean;
+    }
   | { type: 'subtitle_live'; payload: SubtitlePayload }
   | { type: 'subtitle_final'; payload: SubtitlePayload }
   | { type: 'style_updated'; payload: StyleConfig }
   | { type: 'language_updated'; payload: TranslationConfig }
   | { type: 'glossary_updated'; payload: GlossaryItem[] }
+  | { type: 'keys_updated'; payload: Record<ProviderId, KeyStatus> }
+  | { type: 'engine_status'; payload: EngineStatus }
+  | { type: 'overlay_status'; payload: OverlayStatus }
+  /** An overlay put a line on screen; `at` is its clock (the same PC's). */
+  | { type: 'shown'; payload: { id: string; seq: number; translated: boolean; at: number } }
+  | { type: 'translate_request'; requestId: number; source: string; items: { target: string; text: string }[] }
   | { type: 'subtitles_cleared' }
-  | { type: 'telemetry'; stats: TelemetryStats }
-  | { type: 'error'; message: string };
+  | { type: 'history_cleared' };

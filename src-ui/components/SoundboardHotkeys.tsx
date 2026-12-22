@@ -8,7 +8,8 @@ import { ProChip } from './ui';
 interface SoundboardHotkeysProps {
   uiLang: UILang;
   edition?: AppEdition;
-  onTriggerPhrase: (text: string) => void;
+  sourceLang: string;
+  onTriggerPhrase: (text: string, translations: Record<string, string>) => void;
 }
 
 interface QuickPhrase {
@@ -34,6 +35,7 @@ const QUICK_PHRASES: QuickPhrase[] = [
 export const SoundboardHotkeys: React.FC<SoundboardHotkeysProps> = ({
   uiLang,
   edition = 'pro',
+  sourceLang,
   onTriggerPhrase,
 }) => {
   const t = UI_TRANSLATIONS[uiLang] || UI_TRANSLATIONS.th;
@@ -54,11 +56,14 @@ export const SoundboardHotkeys: React.FC<SoundboardHotkeysProps> = ({
           const displayTitle = uiLang === 'ja' ? phrase.labelJa : uiLang === 'en' ? phrase.labelEn : phrase.labelTh;
           const displaySub = uiLang === 'ja' ? phrase.jp : uiLang === 'en' ? phrase.en : phrase.th;
 
+          const said = { ja: phrase.jp, th: phrase.th, en: phrase.en };
+
           return (
             <button
               key={idx}
               type="button"
-              onClick={() => onTriggerPhrase(phrase.jp)}
+              // The line itself is in the language being spoken; the others are its translations.
+              onClick={() => onTriggerPhrase(said[sourceLang as 'th'] ?? phrase.jp, said)}
               className="tile !px-2.5 !py-2 min-w-0"
             >
               <span className="tile-title block truncate">{displayTitle}</span>

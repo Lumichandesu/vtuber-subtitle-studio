@@ -17,7 +17,7 @@ describe('static files', () => {
     fs.writeFileSync(path.join(dir, 'ui', 'assets', 'index-abc123.js'), 'console.log("studio")');
     proc = Bun.spawn(['bun', path.resolve(import.meta.dir, '../src-server/server.ts')], {
       cwd: dir,
-      env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json') },
+      env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json'), VSS_KEY_FILE: path.join(dir, 'vtuber_keys.json') },
       stdout: 'ignore',
       stderr: 'ignore',
     });
@@ -59,5 +59,13 @@ describe('static files', () => {
   it('answers 404 for a missing asset or a folder', async () => {
     expect((await fetch(`${base}/assets/missing.js`)).status).toBe(404);
     expect((await fetch(`${base}/assets/nested`)).status).toBe(404);
+  });
+});
+
+describe('the launcher', () => {
+  it('knows the title of the studio window it closes', () => {
+    const root = path.resolve(import.meta.dir, '..');
+    const title = /<title>(.*)<\/title>/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf-8'))![1];
+    expect(fs.readFileSync(path.join(root, 'src-native', 'Launcher.cs'), 'utf-8')).toContain(`PageTitle = "${title}"`);
   });
 });

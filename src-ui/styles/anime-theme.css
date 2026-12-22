@@ -193,6 +193,7 @@ body {
   }
   .btn-ghost:hover { background: var(--sunken); border-color: var(--line); }
   .btn-icon { padding: 6px; min-width: 36px; }
+  .btn-lg { min-height: 46px; padding: 10px 22px; font-size: 0.9375rem; border-radius: 14px; }
   .btn-sm { min-height: 30px; padding: 4px 10px; font-size: 0.75rem; border-radius: 10px; }
 
   /* Segmented control */
@@ -223,6 +224,55 @@ body {
     border-color: var(--ink);
     font-weight: 600;
   }
+
+  /* A link of the voice-to-screen chain in the header */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    border: 1.5px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    transition: border-color 0.15s ease;
+  }
+  .status:hover { border-color: var(--ink); }
+
+  /* Settings tabs */
+  .tab {
+    flex: 1;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--muted);
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected='true'] { color: var(--ink); font-weight: 600; border-bottom-color: var(--blue-deep); }
+
+  /* The piece that is dragged into OBS */
+  .drag-card {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 10px 16px;
+    border: 2px dashed var(--blue-deep);
+    border-radius: 14px;
+    background: var(--blue-soft);
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: grab;
+  }
+  .drag-card:active { cursor: grabbing; }
 
   /* Selectable option tiles */
   .tile {
@@ -344,12 +394,31 @@ body {
   .stat b { color: var(--ink); font-weight: 600; }
   .dot { width: 8px; height: 8px; border-radius: 9999px; flex: none; }
 
+  /* One-sentence messages: neutral, good news, needs attention */
+  .notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--sunken);
+    color: var(--ink);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+  .notice-ok { border-color: var(--ok); }
+  .notice-ok > svg { color: var(--ok); }
+  .notice-warn { background: var(--sand-soft); border-color: var(--warn); }
+  .notice-warn > svg { color: var(--warn); }
+
   .modal-card {
     background: var(--surface);
     border: 1.5px solid var(--ink);
     border-radius: 22px;
     box-shadow: 8px 8px 0 var(--blue);
   }
+  .modal-card:focus-visible { outline: none; }
 
   .kbd-list > * + * { margin-top: 6px; }
 }
@@ -365,6 +434,9 @@ body {
   50% { opacity: 0.45; }
 }
 .talk-pulse { animation: talkPulse 1.4s ease-in-out infinite; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
