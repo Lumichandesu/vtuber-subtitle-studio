@@ -1,3 +1,5 @@
+<p align="center"><img src="public/app-icon.svg" alt="" width="96"></p>
+
 # VTuber Subtitle Studio: live subtitles and translation for OBS
 
 <p align="center">
@@ -25,9 +27,9 @@ It runs on your own Windows PC and only listens on `127.0.0.1`, so nothing is ex
 
 ## Free and Pro editions
 
-This repository is the free Community Edition under the MIT licence. It has live subtitles, translation into one language, every style setting, the OBS button and the manual.
+The free Community Edition has live subtitles, translation into one language, every style setting, the OBS button and the manual.
 
-The [Pro edition on Gumroad](https://lumichandesu.gumroad.com/l/VTuber-Subtitle-Studio) adds:
+The ready-made [Pro edition on Gumroad](https://lumichandesu.gumroad.com/l/VTuber-Subtitle-Studio) adds:
 
 - translation into two languages at once (for example Thai to Japanese and English),
 - your own Gemini, Google Cloud or OpenAI key,
@@ -35,6 +37,18 @@ The [Pro edition on Gumroad](https://lumichandesu.gumroad.com/l/VTuber-Subtitle-
 - a term dictionary for names and slang,
 - one-press phrases with ready-made translations,
 - studio sound: rumble removed and the level evened out before recognition.
+
+## Installing it
+
+Open the installer and press through it. It needs no administrator password.
+
+Windows may say "Windows protected your PC". It says so for programs it does not know yet, and this installer has no digital signature, which needs a paid certificate. It does not mean that a virus was found. If you got the file from the store page above, press **More info**, then **Run anyway**.
+
+To check that the file is the one that was published, run this in the download folder and compare the result with the SHA-256 on the download page:
+
+```powershell
+Get-FileHash .\VTuber-Subtitle-Studio-Setup.exe
+```
 
 ## Where your data goes
 
@@ -63,7 +77,7 @@ Open the address it prints (`http://127.0.0.1:18890` unless that port is taken) 
 bun run package --edition free
 ```
 
-This makes the program folder in `dist/windows-free` and an installer in `release/build`. It works on Windows and on Linux. Besides Bun it needs [NSIS](https://nsis.sourceforge.io) for the installer, and on Linux the `mono-devel` package for the launcher. The installer is not signed, so Windows SmartScreen asks before it runs.
+This makes the program folder in `dist/windows-free` and an installer in `release/build`. It works on Windows and on Linux. Besides Bun it needs [NSIS](https://nsis.sourceforge.io) for the installer, and on Linux the `mono-devel` package for the launcher. Next to the installer it writes the SHA-256 of the file, for the download page.
 
 ## Tests
 
@@ -88,4 +102,12 @@ Bun, Elysia, React 19, Vite and Tailwind CSS. The launcher is C# for the .NET Fr
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+Copyright (c) 2026 Yomumi. From version 1.0.7 the licence is MIT with the [Commons Clause](https://commonsclause.com), in [LICENSE](LICENSE). The source is open to read, change and share, but because of that condition this is not an open source licence. In plain words:
+
+- **Use it freely**, also for streams, videos and clips that earn money. The Commons Clause is about selling the program, not about what you make with it.
+- **Change it and pass it on for free**, with the licence.
+- **Do not sell it**, or a product or service whose value is mainly this program.
+
+Versions up to 1.0.6 came out under the MIT licence and stay under it. The ready-made Pro program from the store has [its own agreement](src-native/licenses/PRO.txt), with the same free use on streams.
+
+The program contains software by others under their own licences. `bun scripts/notices.ts` prints them all, and the program has them under "© 2026 Yomumi" at the bottom of its window.

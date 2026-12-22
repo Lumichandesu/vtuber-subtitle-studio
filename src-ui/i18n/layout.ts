@@ -26,6 +26,12 @@ export interface LayoutText {
   historyClear: string;
   historyClearSure: string;
   guideAgain: string;
+  about: {
+    title: string;
+    /** What the licence allows, in plain words. The licence itself is one press away. */
+    free: string[]; pro: string[]; note: string;
+    license: string; notices: string; missing: string;
+  };
   back: string;
   next: string;
   skip: string;
@@ -77,6 +83,13 @@ export const LAYOUT_TEXT: Record<UILang, LayoutText> = {
     historyClear: 'ล้างประวัติ',
     historyClearSure: 'กดอีกครั้งเพื่อล้างทั้งหมด',
     guideAgain: 'ตั้งค่าทีละขั้น',
+    about: {
+      title: 'เกี่ยวกับโปรแกรม',
+      free: ['ใช้ได้เต็มที่ รวมถึงไลฟ์ วิดีโอ และคลิปที่มีรายได้', 'แก้ไขและแจกต่อฟรีได้ โดยแนบสัญญาอนุญาตไปด้วย', 'ห้ามขายโปรแกรมนี้ หรือขายสินค้าและบริการที่เอาโปรแกรมนี้ไปทำเป็นหลัก'],
+      pro: ['ใช้ได้เต็มที่ รวมถึงไลฟ์ วิดีโอ และคลิปที่มีรายได้', 'ห้ามแจกหรือขายไฟล์โปรแกรมรุ่น Pro ต่อ'],
+      note: 'นี่คือสรุปให้อ่านง่าย ฉบับที่มีผลคือสัญญาอนุญาตด้านล่าง',
+      license: 'สัญญาอนุญาต', notices: 'ซอฟต์แวร์ของผู้อื่นที่ใช้', missing: 'เปิดไฟล์นี้ไม่ได้',
+    },
     back: 'ย้อนกลับ',
     next: 'ถัดไป',
     skip: 'ข้ามไปก่อน',
@@ -148,6 +161,13 @@ export const LAYOUT_TEXT: Record<UILang, LayoutText> = {
     historyClear: '履歴を消去',
     historyClearSure: 'もう一度押すとすべて消えます',
     guideAgain: '順番に設定する',
+    about: {
+      title: 'このソフトについて',
+      free: ['収益化した配信、動画、切り抜きも含めて自由に使えます', 'ライセンスを添えれば、改変や無料での再配布もできます', 'このソフト自体や、主にこのソフトで成り立つ商品やサービスの販売はできません'],
+      pro: ['収益化した配信、動画、切り抜きも含めて自由に使えます', 'Pro 版のファイルを配布したり販売したりすることはできません'],
+      note: '読みやすくまとめたものです。効力があるのは下のライセンス本文です',
+      license: 'ライセンス', notices: '使用している他のソフトウェア', missing: 'このファイルを開けませんでした',
+    },
     back: '戻る',
     next: '次へ',
     skip: 'あとで',
@@ -219,6 +239,13 @@ export const LAYOUT_TEXT: Record<UILang, LayoutText> = {
     historyClear: 'Clear history',
     historyClearSure: 'Press again to clear everything',
     guideAgain: 'Set up step by step',
+    about: {
+      title: 'About this program',
+      free: ['Use it as much as you like, also for streams, videos and clips that earn money', 'You may change it and pass it on for free, with its licence', 'You may not sell it, or a product or service that is mainly this program'],
+      pro: ['Use it as much as you like, also for streams, videos and clips that earn money', 'You may not pass on or sell the Pro files'],
+      note: 'This is a summary. The licence below is what counts',
+      license: 'Licence', notices: 'Software by others', missing: 'This file could not be opened',
+    },
     back: 'Back',
     next: 'Next',
     skip: 'Skip for now',

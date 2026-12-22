@@ -16,8 +16,9 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("VTuber Subtitle Studio")]
 [assembly: AssemblyProduct("VTuber Subtitle Studio")]
-[assembly: AssemblyCompany("Lumichandesu")]
-[assembly: AssemblyCopyright("Copyright (c) Lumichandesu")]
+[assembly: AssemblyDescription("Live subtitles and translation for OBS")]
+[assembly: AssemblyCompany("Yomumi")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Yomumi")]
 
 namespace VTuberSubtitleStudio
 {

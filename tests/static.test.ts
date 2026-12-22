@@ -15,6 +15,8 @@ describe('static files', () => {
     fs.mkdirSync(path.join(dir, 'ui', 'assets', 'nested'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'ui', 'index.html'), '<!doctype html><div id="root"></div>');
     fs.writeFileSync(path.join(dir, 'ui', 'assets', 'index-abc123.js'), 'console.log("studio")');
+    fs.writeFileSync(path.join(dir, 'ui', 'favicon.ico'), 'icon');
+    fs.writeFileSync(path.join(dir, 'LICENSE'), 'the licence');
     proc = Bun.spawn(['bun', path.resolve(import.meta.dir, '../src-server/server.ts')], {
       cwd: dir,
       env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json'), VSS_KEY_FILE: path.join(dir, 'vtuber_keys.json') },
@@ -54,6 +56,16 @@ describe('static files', () => {
     // One render-blocking stylesheet used to pull in nine font families (about 820 kB of CSS).
     expect(html).not.toMatch(/<link[^>]+fonts\.googleapis\.com\/css2/);
     expect(html).toContain("loadDynamicFont('Prompt')");
+  });
+
+  it('serves the icon and the licence, and says so when the notices are not built', async () => {
+    const icon = await fetch(`${base}/favicon.ico`);
+    expect(icon.headers.get('content-type')).toBe('image/x-icon');
+    expect(await icon.text()).toBe('icon');
+    const license = await fetch(`${base}/api/license`);
+    expect(license.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(await license.text()).toBe('the licence');
+    expect((await fetch(`${base}/api/notices`)).status).toBe(404);
   });
 
   it('answers 404 for a missing asset or a folder', async () => {

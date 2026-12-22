@@ -53,11 +53,11 @@ export const Header: React.FC<HeaderProps> = ({ mic, translator, obs, uiLang, ed
       <div className="max-w-[1760px] mx-auto px-4 lg:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src="/app-icon.png"
+            src="/app-icon.svg"
             alt=""
             width={40}
             height={40}
-            className="w-10 h-10 rounded-xl object-cover border-[1.5px] border-[#231F20] bg-surface shrink-0"
+            className="w-10 h-10 shrink-0"
             onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
           />
           <h1 className="text-lg font-semibold leading-tight text-ink truncate">{t.appTitle}</h1>

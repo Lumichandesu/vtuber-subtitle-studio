@@ -48,6 +48,12 @@ function fileResponse(filePath: string, contentType: string, cacheControl = 'no-
   });
 }
 
+/** The first of these files that exists. */
+function firstFile(contentType: string, ...files: string[]): Response {
+  const found = files.find((p) => fs.existsSync(p));
+  return found ? fileResponse(found, contentType) : new Response('Not found', { status: 404 });
+}
+
 /** Reads the saved API keys, and moves any that an older version kept in the settings file. */
 async function loadKeys() {
   const legacy = stateStore.getLegacyKeys();
@@ -164,21 +170,12 @@ async function bootstrap() {
       return new Response('Asset not found', { status: 404 });
     })
 
-    // Serve app-icon.png
-    .get('/app-icon.png', () => {
-      const iconCandidates = [
-        path.join(resolvedUiDir, 'app-icon.png'),
-        path.join(resolvedPublicDir, 'app-icon.png'),
-        path.resolve(cwd, 'public/app-icon.png'),
-        path.resolve(exeDir, 'public/app-icon.png'),
-      ];
-      for (const p of iconCandidates) {
-        if (fs.existsSync(p)) {
-          return fileResponse(p, 'image/png');
-        }
-      }
-      return new Response('Icon not found', { status: 404 });
-    })
+    .get('/favicon.ico', () => firstFile('image/x-icon', path.join(resolvedUiDir, 'favicon.ico'), path.resolve(cwd, 'public/favicon.ico')))
+    .get('/app-icon.svg', () => firstFile('image/svg+xml', path.join(resolvedUiDir, 'app-icon.svg'), path.resolve(cwd, 'public/app-icon.svg')))
+
+    // The studio shows both under "About". Run from source, there are no notices until a build has made them.
+    .get('/api/license', () => firstFile('text/plain; charset=utf-8', path.join(exeDir, 'LICENSE.txt'), path.resolve(cwd, 'LICENSE')))
+    .get('/api/notices', () => firstFile('text/plain; charset=utf-8', path.join(exeDir, 'THIRD-PARTY-NOTICES.txt'), path.resolve(cwd, 'dist/windows-free/THIRD-PARTY-NOTICES.txt')))
 
     // Mount REST & WebSocket Routes
     .use(configRoute)

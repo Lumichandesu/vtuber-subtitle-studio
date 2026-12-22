@@ -1,6 +1,6 @@
 [package]
 name = "vtuber-subtitle-app"
-version = "1.0.6"
+version = "1.0.7"
 description = "Real-time OBS AI Subtitle & Live Translator for VTubers (TH / JP / EN)"
 authors = ["VTuber Engineering Team"]
 edition = "2021"
