@@ -232,6 +232,8 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
         s.tracker.reset();
         if (wait < 0) stop();
         else if (wait > 0) later(listen, wait);
+        // Ended as soon as it began, such as when another tab listens too: do not race it.
+        else if (Date.now() - s.recStartedAt < 1000) later(listen, 500);
         else listen();
       };
       try {
