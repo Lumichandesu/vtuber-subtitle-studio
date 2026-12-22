@@ -1,0 +1,42 @@
+name: Windows experiments (installer)
+on:
+  push:
+    branches: ["claude/exp-installer-**"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: sudo apt-get update -q && sudo apt-get install -yq nsis mono-devel
+      - run: bun install --frozen-lockfile
+      - run: bun run package --edition free
+      - uses: actions/upload-artifact@v4
+        with: { name: free-setup, path: release/build/*.exe, retention-days: 1, compression-level: 0 }
+  installer:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/download-artifact@v4
+        with: { name: free-setup, path: dl }
+      - run: bun install --frozen-lockfile
+      - name: install, run, update, remove
+        timeout-minutes: 7
+        run: bun scripts/e2e/installer.ts dl/VTuber-Subtitle-Studio-Free-Setup.exe --shots shots
+      - name: send pictures back
+        if: always()
+        shell: bash
+        run: |
+          cp -r shots /tmp/shots && cd /tmp && rm -rf back && mkdir back && cd back && git init -q && cp -r /tmp/shots . && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Pictures from run $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/claude/shots-installer-20261223
