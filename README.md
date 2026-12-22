@@ -63,7 +63,7 @@ Open the address it prints (`http://127.0.0.1:18890` unless that port is taken) 
 bun run package --edition free
 ```
 
-This makes the program folder in `dist/windows-free` and an installer in `release/build`. It works on Windows and on Linux. Besides Bun it needs [NSIS](https://nsis.sourceforge.io) for the installer, and on Linux the `mono-mcs` package for the launcher. The installer is not signed, so Windows SmartScreen asks before it runs.
+This makes the program folder in `dist/windows-free` and an installer in `release/build`. It works on Windows and on Linux. Besides Bun it needs [NSIS](https://nsis.sourceforge.io) for the installer, and on Linux the `mono-devel` package for the launcher. The installer is not signed, so Windows SmartScreen asks before it runs.
 
 ## Tests
 

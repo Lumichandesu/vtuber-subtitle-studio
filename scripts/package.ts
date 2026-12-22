@@ -5,7 +5,8 @@
  *   bun run package --edition pro --out dir   -> dir/VTuber-Subtitle-Studio-Setup.exe
  *
  * Works on Windows and on Linux. It needs, besides Bun:
- * - a C# compiler: csc.exe, part of every Windows, or `mcs` (Debian and Ubuntu: mono-mcs);
+ * - a C# compiler: csc.exe, part of every Windows, or `mcs` with Microsoft's reference
+ *   assemblies (Debian and Ubuntu: mono-devel);
  * - NSIS for the installer (`nsis`; on Windows https://nsis.sourceforge.io). With --no-installer it
  *   stops at the program folder, which runs as it is.
  *
@@ -47,7 +48,10 @@ const flag = process.platform === 'win32' ? '/' : '-';
 // The version shown in the file's properties comes from here.
 const info = path.join(root, 'dist', 'Version.cs');
 fs.writeFileSync(info, `[assembly: System.Reflection.AssemblyVersion("${version}.0")]\n[assembly: System.Reflection.AssemblyFileVersion("${version}.0")]\n`);
-await $`${process.platform === 'win32' ? csc : 'mcs'} ${flag}nologo ${flag}langversion:5 ${flag}target:winexe ${flag}optimize+ ${flag}platform:anycpu ${flag}win32icon:${path.join(native, 'app.ico')} ${flag}r:System.dll ${flag}r:System.Core.dll ${flag}r:System.Drawing.dll ${flag}r:System.Windows.Forms.dll ${flag}out:${launcher} ${path.join(native, 'Launcher.cs')} ${info}`;
+// On Linux: checked against .NET Framework 4.6, the oldest a Windows 10 can have. Mono's own library has
+// methods that Windows lacks, and a program built with those stops on the first of them.
+const compiler = process.platform === 'win32' ? [csc] : ['mcs', '-sdk:4.6-api'];
+await $`${compiler} ${flag}nologo ${flag}langversion:5 ${flag}target:winexe ${flag}optimize+ ${flag}platform:anycpu ${flag}win32icon:${path.join(native, 'app.ico')} ${flag}r:System.dll ${flag}r:System.Core.dll ${flag}r:System.Drawing.dll ${flag}r:System.Windows.Forms.dll ${flag}out:${launcher} ${path.join(native, 'Launcher.cs')} ${info}`;
 
 if (arg['no-installer']) {
   console.log(`Done: ${files}`);
