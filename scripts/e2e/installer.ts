@@ -75,7 +75,8 @@ await step('opens the studio in a window of its own', async () => {
 });
 await step('a second start only brings the first window up', async () => {
   check((await run(exe)) === 0, 'exit code');
-  await Bun.sleep(1000);
+  await Bun.sleep(1500);
+  check((await (await connectBrowser(debugPort)).pages()).length === 1, 'a second window opened');
   check((await running('vtuber-subtitle-server')) === 1 && (await running('VTuber-Subtitle-Studio')) === 1, 'more than one copy runs');
 });
 await step('the server comes back on the same port after a crash', async () => {

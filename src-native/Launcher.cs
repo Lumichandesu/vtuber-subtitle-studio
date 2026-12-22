@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -242,8 +243,35 @@ namespace VTuberSubtitleStudio
             return null;
         }
 
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+
+        /// The browser process that has the studio's own window, or null.
+        static Process StudioWindow()
+        {
+            foreach (string name in new string[] { "chrome", "msedge" })
+            {
+                foreach (Process p in Process.GetProcessesByName(name))
+                {
+                    try { if (p.MainWindowTitle == PageTitle) return p; } catch { }
+                }
+            }
+            return null;
+        }
+
         static void OpenWindow()
         {
+            // Never a second one: two studios would both listen to the mic.
+            Process open = StudioWindow();
+            if (open != null)
+            {
+                IntPtr handle = open.MainWindowHandle;
+                if (IsIconic(handle)) ShowWindow(handle, 9);
+                SetForegroundWindow(handle);
+                return;
+            }
+
             string url = "http://127.0.0.1:" + port + "/";
             bool isChrome;
             string browser = FindBrowser(out isChrome);
@@ -302,16 +330,10 @@ namespace VTuberSubtitleStudio
 
         static void CloseWindow()
         {
-            foreach (string name in new string[] { "chrome", "msedge" })
+            for (int i = 0; i < 5; i++)
             {
-                foreach (Process p in Process.GetProcessesByName(name))
-                {
-                    try
-                    {
-                        if (p.MainWindowTitle == PageTitle && p.CloseMainWindow()) p.WaitForExit(4000);
-                    }
-                    catch { }
-                }
+                Process p = StudioWindow();
+                try { if (p == null || !p.CloseMainWindow() || p.WaitForExit(3000)) return; } catch { return; }
             }
         }
 
