@@ -129,7 +129,7 @@ export const App: React.FC = () => {
   const startMic = useCallback(() => {
     void start();
     // A click is the only moment a browser lets the page fetch its translator.
-    if (language.aiEngine === 'built-in') void localTranslator.prepare();
+    if (language.aiEngine === 'built-in') localTranslator.prepare();
   }, [start, language.aiEngine]);
 
   const stopMic = () => {

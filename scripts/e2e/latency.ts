@@ -16,7 +16,7 @@ import os from 'os';
 import path from 'path';
 import { parseArgs } from 'util';
 import { findBrowser, launchBrowser } from './cdp';
-import { startApp } from './app';
+import { click, startApp } from './app';
 
 const { values: arg } = parseArgs({
   options: {
@@ -40,6 +40,7 @@ const LISTEN = `(() => {
     // Before 1.0.6 the studio asked for a mic named "default", which a test PC does not have.
     const stream = await open(c).catch(() => open({ audio: { ...c.audio, deviceId: undefined } }));
     track = stream.getAudioTracks()[0];
+    window.__opened = true;
     const ctx = new AudioContext();
     const an = ctx.createAnalyser();
     an.fftSize = 512;
@@ -110,6 +111,8 @@ try {
   await studio.send('Browser.grantPermissions', { permissions: ['audioCapture'] }).catch(() => {});
   await studio.send('Page.addScriptToEvaluateOnNewDocument', { source: LISTEN });
   await studio.goto(`${app.base}/?guide=0&lang=en`);
+  // The mic comes on by itself where it can; otherwise press the button, as a user would.
+  await studio.waitFor('window.__opened', 2000).catch(() => click(studio, /start mic/i));
   if (arg.minimized) {
     const { windowId } = await studio.send('Browser.getWindowForTarget');
     await studio.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });

@@ -17,6 +17,7 @@ export interface StudioText {
   local: { name: string; tag: string; desc: string };
   localReady: string;
   localNeeds: string;
+  localNeedsMore: string;
   localDownload: string;
   localDownloading: (percent: number) => string;
   localFailed: string;
@@ -54,6 +55,7 @@ export const STUDIO_TEXT: Record<UILang, StudioText> = {
     local: { name: 'แปลในเครื่อง', tag: 'ฟรี ไม่ต้องใช้คีย์', desc: 'ตัวแปลที่มากับ Chrome เร็วที่สุด และข้อความไม่ออกจากเครื่อง' },
     localReady: 'พร้อมแปลแล้ว',
     localNeeds: 'ต้องดาวน์โหลดภาษาครั้งแรกครั้งเดียว หลังจากนั้นใช้ได้เลย',
+    localNeedsMore: 'เหลืออีกหนึ่งภาษา กดอีกครั้งเพื่อโหลดต่อ',
     localDownload: 'ดาวน์โหลดตัวแปล',
     localDownloading: (p) => `กำลังดาวน์โหลด ${p}%`,
     localFailed: 'ดาวน์โหลดไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองอีกครั้ง',
@@ -131,6 +133,7 @@ export const STUDIO_TEXT: Record<UILang, StudioText> = {
     local: { name: 'この PC で翻訳', tag: '無料・キー不要', desc: 'Chrome に入っている翻訳機能です。最も速く、文章は PC の外に出ません' },
     localReady: '翻訳できます',
     localNeeds: '初回だけ言語データのダウンロードが必要です',
+    localNeedsMore: 'あと 1 言語です。もう一度押すと続けてダウンロードします',
     localDownload: '翻訳データをダウンロード',
     localDownloading: (p) => `ダウンロード中 ${p}%`,
     localFailed: 'ダウンロードできませんでした。ネット接続を確認してもう一度お試しください',
@@ -208,6 +211,7 @@ export const STUDIO_TEXT: Record<UILang, StudioText> = {
     local: { name: 'On this PC', tag: 'Free, no key', desc: 'The translator built into Chrome. Fastest, and your words stay on this PC' },
     localReady: 'Ready to translate',
     localNeeds: 'Needs one download the first time, then it just works',
+    localNeedsMore: 'One more language to go. Press once more to download it',
     localDownload: 'Download the translator',
     localDownloading: (p) => `Downloading ${p}%`,
     localFailed: 'The download did not finish. Check your internet and try again',

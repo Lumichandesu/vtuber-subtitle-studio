@@ -143,8 +143,8 @@ export const LocalState: React.FC<{ status: ReturnType<typeof useLocalTranslator
   const downloading = status.state === 'downloading';
   return (
     <div className="box space-y-2.5">
-      <p className="text-sm text-ink">{status.state === 'failed' ? t.localFailed : t.localNeeds}</p>
-      <button type="button" className="btn btn-primary" disabled={downloading} onClick={() => void localTranslator.prepare()}>
+      <p className="text-sm text-ink">{status.state === 'failed' ? t.localFailed : status.state === 'needs_download' && status.left < status.of ? t.localNeedsMore : t.localNeeds}</p>
+      <button type="button" className="btn btn-primary" disabled={downloading} onClick={() => localTranslator.prepare()}>
         {downloading ? <LoaderCircle className="w-4 h-4 spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
         <span>{downloading ? t.localDownloading(status.percent) : t.localDownload}</span>
       </button>

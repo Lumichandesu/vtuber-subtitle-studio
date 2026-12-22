@@ -60,8 +60,15 @@ export const GuideModal: React.FC<GuideModalProps> = (p) => {
 
   const startMic = () => {
     p.onStart();
-    // Browsers let a page download the translator only from a click, and this is one.
-    void localTranslator.prepare();
+    fetchTranslator();
+  };
+  // Browsers let a page download one language per click, so every click of the guide counts.
+  const fetchTranslator = () => {
+    if (p.language.aiEngine === 'built-in') localTranslator.prepare();
+  };
+  const next = () => {
+    fetchTranslator();
+    setStep(step + 1);
   };
 
   const titles = [
@@ -138,7 +145,7 @@ export const GuideModal: React.FC<GuideModalProps> = (p) => {
             <button type="button" onClick={p.onClose} className="btn btn-ghost">{l.skip}</button>
           )}
           {step < STEPS ? (
-            <button type="button" onClick={() => setStep(step + 1)} className={`btn ${step === 1 || line ? 'btn-primary' : 'btn-secondary'} px-6`}>
+            <button type="button" onClick={next} className={`btn ${step === 1 || line ? 'btn-primary' : 'btn-secondary'} px-6`}>
               <span>{l.next}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>

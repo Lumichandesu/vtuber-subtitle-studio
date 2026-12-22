@@ -13,7 +13,7 @@ interface BrowserTranslator {
 
 interface TranslatorFactory {
   availability(o: { sourceLanguage: string; targetLanguage: string }): Promise<Availability>;
-  create(o: { sourceLanguage: string; targetLanguage: string; monitor?: (m: EventTarget) => void }): Promise<BrowserTranslator>;
+  create(o: { sourceLanguage: string; targetLanguage: string; signal?: AbortSignal; monitor?: (m: EventTarget) => void }): Promise<BrowserTranslator>;
 }
 
 const factory = (): TranslatorFactory | undefined => (globalThis as any).Translator;
@@ -21,32 +21,38 @@ const factory = (): TranslatorFactory | undefined => (globalThis as any).Transla
 export type LocalStatus =
   | { state: 'checking' }
   | { state: 'unsupported' }
-  | { state: 'needs_download' }
+  /** `left` of the chosen languages still need a click. */
+  | { state: 'needs_download'; left: number; of: number }
   | { state: 'downloading'; percent: number }
   | { state: 'failed' }
   | { state: 'ready' };
 
-/**
- * Chrome keeps one download per language beside English, and going from Thai to Japanese passes
- * through English. So a pair without English comes first: it brings everything the others need, and
- * the single click that a page is allowed to download with is enough for all of them.
- */
-export function downloadOrder(pairs: [string, string][]): [string, string][] {
-  const others = [...new Set(pairs.flat())].filter((l) => l !== 'en');
-  const all = others.length > 1 ? [[others[0], others[1]] as [string, string], ...pairs] : pairs;
-  const key = (p: [string, string]) => p.join('>');
-  return all.filter((p, i) => all.findIndex((q) => key(q) === key(p)) === i);
+type Pair = [source: string, target: string];
+const keyOf = ([source, target]: Pair) => `${source}>${target}`;
+
+/** Going between Thai and Japanese passes through English, so that pair brings what the others need and goes first. */
+export function downloadOrder(pairs: Pair[]): Pair[] {
+  return [...pairs].sort((a, b) => Number(a.includes('en')) - Number(b.includes('en')));
 }
 
+/** A download that has not moved for this long is given up, so the button comes back. */
+const STUCK_MS = 90_000;
+/** Set once the user asked for the translator, so a language picked later is fetched without asking again. */
+const ASKED_KEY = 'vtuber_translator_asked';
+
+/**
+ * Chrome lets a page download one language pair per click. So the first click fetches the first
+ * pair, and whatever is still missing is fetched with the next clicks, wherever they are.
+ */
 export class LocalTranslator {
   private made = new Map<string, BrowserTranslator>();
-  private making = new Map<string, Promise<BrowserTranslator>>();
+  private making = new Map<string, { promise: Promise<BrowserTranslator>; part: number }>();
   private listeners = new Set<() => void>();
   private status: LocalStatus = { state: 'checking' };
-  private pairs: [string, string][] = [];
+  private pairs: Pair[] = [];
   private checkNo = 0;
-  private preparing: Promise<boolean> | null = null;
-  private wanted: [string, string[]] = ['ja', []];
+  private failed = false;
+  private waitingForClick = false;
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -54,94 +60,124 @@ export class LocalTranslator {
   };
   getStatus = () => this.status;
 
+  /** At least one of the chosen languages can be translated now. */
+  get usable(): boolean {
+    return this.pairs.some((p) => this.made.has(keyOf(p)));
+  }
+
   private set(status: LocalStatus) {
+    if (JSON.stringify(status) === JSON.stringify(this.status)) return;
     this.status = status;
     for (const fn of this.listeners) fn();
+  }
+
+  private get missing(): Pair[] {
+    return this.pairs.filter((p) => !this.made.has(keyOf(p)));
+  }
+
+  private refresh() {
+    const left = this.missing.length;
+    if (left === 0) return this.set({ state: 'ready' });
+    if (this.missing.some((p) => this.making.has(keyOf(p)))) {
+      const done = this.pairs.reduce((sum, p) => sum + (this.made.has(keyOf(p)) ? 1 : this.making.get(keyOf(p))?.part ?? 0), 0);
+      return this.set({ state: 'downloading', percent: Math.min(99, Math.round((done / this.pairs.length) * 100)) });
+    }
+    this.set(this.failed ? { state: 'failed' } : { state: 'needs_download', left, of: this.pairs.length });
   }
 
   /** Looks at what the chosen languages need. What is already downloaded is made ready at once. */
   async use(source: string, targets: string[]): Promise<void> {
     const no = ++this.checkNo;
-    this.wanted = [source, targets];
     // "auto" is settled per line by the server, so every language it can turn out to be is made ready.
     const sources = source === 'auto' ? ['ja', 'th', 'en'] : [source];
-    this.pairs = sources.flatMap((s) => targets.filter((t) => t !== s).map((t): [string, string] => [s, t]));
+    this.pairs = downloadOrder(sources.flatMap((s) => targets.filter((t) => t !== s).map((t): Pair => [s, t])));
+    this.failed = false;
     const api = factory();
     if (!api) return this.set({ state: 'unsupported' });
-    if (this.pairs.every(([s, t]) => this.made.has(`${s}>${t}`))) return this.set({ state: 'ready' });
+    if (this.missing.length === 0) return this.refresh();
     this.set({ state: 'checking' });
-    try {
-      const states = await Promise.all(this.pairs.map(([sourceLanguage, targetLanguage]) => api.availability({ sourceLanguage, targetLanguage })));
-      if (no !== this.checkNo) return;
-      if (states.includes('unavailable')) return this.set({ state: 'unsupported' });
-      if (states.every((s) => s === 'available')) {
-        await Promise.all(this.pairs.map(([s, t]) => this.make(s, t)));
-        if (no === this.checkNo) this.set({ state: 'ready' });
-        return;
-      }
-      this.set({ state: 'needs_download' });
-    } catch {
-      if (no === this.checkNo) this.set({ state: 'needs_download' });
-    }
+    const states = await Promise.all(this.missing.map(async (pair) => {
+      const state = await api.availability({ sourceLanguage: pair[0], targetLanguage: pair[1] }).catch(() => 'downloadable' as const);
+      if (state === 'available') await this.make(pair).catch(() => {});
+      return state;
+    }));
+    if (no !== this.checkNo) return;
+    if (states.includes('unavailable')) return this.set({ state: 'unsupported' });
+    this.refresh();
+    // Picking a language is a click too, and it may still count.
+    if (this.missing.length && localStorage.getItem(ASKED_KEY)) this.prepare();
   }
 
-  /** Downloads what is missing. Browsers allow this only from a click. */
-  prepare(): Promise<boolean> {
-    // The guide and the mic button may both ask; one download serves both.
-    this.preparing ??= this.download().finally(() => {
-      this.preparing = null;
-      // Another language was picked meanwhile, so what was downloaded may already cover it.
-      if (this.status.state === 'needs_download') void this.use(...this.wanted);
-    });
-    return this.preparing;
-  }
-
-  private async download(): Promise<boolean> {
-    if (this.status.state === 'ready') return true;
-    if (!factory() || this.status.state === 'unsupported') return false;
-    const no = this.checkNo;
-    const order = downloadOrder(this.pairs);
-    const show = (part: number) => {
-      if (no === this.checkNo) this.set({ state: 'downloading', percent: Math.min(99, Math.round(part * 100)) });
+  /** Fetches what is missing. Call it from a click. */
+  prepare(): void {
+    if (!factory() || this.status.state === 'unsupported') return;
+    localStorage.setItem(ASKED_KEY, '1');
+    this.failed = false;
+    this.fetchNext();
+    if (this.waitingForClick || !this.missing.some((p) => !this.making.has(keyOf(p)))) return;
+    this.waitingForClick = true;
+    const next = () => {
+      this.fetchNext();
+      if (this.missing.some((p) => !this.making.has(keyOf(p)))) return;
+      this.waitingForClick = false;
+      window.removeEventListener('click', next);
+      window.removeEventListener('keydown', next);
     };
-    show(0);
-    try {
-      // One after another: Chrome can leave the second of two downloads started together hanging.
-      for (const [i, [s, t]] of order.entries()) await this.make(s, t, (part) => show((i + part) / order.length));
-      if (no === this.checkNo) this.set({ state: 'ready' });
-      return true;
-    } catch (err) {
-      // The click was too long ago for the next language: the button comes back for one more press.
-      const again = (err as DOMException)?.name === 'NotAllowedError';
-      if (no === this.checkNo) this.set({ state: again ? 'needs_download' : 'failed' });
-      return false;
-    }
+    window.addEventListener('click', next);
+    window.addEventListener('keydown', next);
   }
 
-  private make(source: string, target: string, onProgress?: (part: number) => void): Promise<BrowserTranslator> {
-    const key = `${source}>${target}`;
+  private fetchNext() {
+    const pair = this.missing.find((p) => !this.making.has(keyOf(p)));
+    if (!pair) return;
+    this.make(pair).catch((err) => {
+      // The click was already used up or too long ago: the next one does it.
+      if ((err as DOMException)?.name !== 'NotAllowedError') this.failed = true;
+      this.refresh();
+    });
+    this.refresh();
+  }
+
+  private make(pair: Pair): Promise<BrowserTranslator> {
+    const key = keyOf(pair);
     const ready = this.made.get(key);
     if (ready) return Promise.resolve(ready);
-    let pending = this.making.get(key);
-    if (!pending) {
-      pending = factory()!
-        .create({
-          sourceLanguage: source,
-          targetLanguage: target,
-          monitor: (m) => m.addEventListener('downloadprogress', (e) => onProgress?.((e as ProgressEvent).loaded)),
-        })
-        .then((translator) => {
-          this.made.set(key, translator);
-          return translator;
-        })
-        .finally(() => this.making.delete(key));
-      this.making.set(key, pending);
-    }
-    return pending;
+    const running = this.making.get(key);
+    if (running) return running.promise;
+
+    const limit = new AbortController();
+    let timer = setTimeout(() => limit.abort(), STUCK_MS);
+    const entry = { part: 0, promise: undefined as unknown as Promise<BrowserTranslator> };
+    entry.promise = factory()!
+      .create({
+        sourceLanguage: pair[0],
+        targetLanguage: pair[1],
+        signal: limit.signal,
+        monitor: (m) => m.addEventListener('downloadprogress', (e) => {
+          entry.part = (e as ProgressEvent).loaded;
+          clearTimeout(timer);
+          timer = setTimeout(() => limit.abort(), STUCK_MS);
+          this.refresh();
+        }),
+      })
+      .then((translator) => {
+        this.made.set(key, translator);
+        return translator;
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        this.making.delete(key);
+        if (this.made.has(key)) this.refresh();
+      });
+    this.making.set(key, entry);
+    return entry.promise;
   }
 
+  /** Never waits for a download: a language that is not ready yet is simply missing from the line. */
   async translate(source: string, target: string, text: string): Promise<string> {
-    return (await this.make(source, target)).translate(text);
+    const pair: Pair = [source, target];
+    if (this.making.has(keyOf(pair))) throw new Error('not ready');
+    return (await this.make(pair)).translate(text);
   }
 }
 

@@ -158,8 +158,8 @@ export function useServerSync() {
     /** Tells the server whether this window can translate without a key. */
     const reportLocal = () => {
       const { state } = localTranslator.getStatus();
-      if (state === 'checking') return;
-      send({ type: 'hello', role: 'studio', local: state === 'ready' ? 'ready' : state === 'unsupported' ? 'unsupported' : 'needs_download' });
+      if (state === 'checking' && !localTranslator.usable) return;
+      send({ type: 'hello', role: 'studio', local: localTranslator.usable ? 'ready' : state === 'unsupported' ? 'unsupported' : 'needs_download' });
     };
 
     connect();

@@ -73,12 +73,18 @@ try {
   });
   await step('languages', async () => {
     const names: Record<string, string> = { th: 'ภาษาไทย', ja: '日本語', en: 'English' };
-    await click(studio!, names[arg.source!], '[aria-labelledby=src-lang-label]');
+    // The studio behind the guide has the same buttons.
+    const from = '[role=dialog] [aria-labelledby=src-lang-label]';
+    const to = '[role=dialog] [aria-labelledby=tgt-lang-label]';
+    await Bun.sleep(200);
+    await click(studio!, names[arg.source!], from);
+    await Bun.sleep(100);
     for (const target of targets) {
-      const on = await studio!.eval(`[...document.querySelectorAll('[aria-labelledby=tgt-lang-label] button')].find((b) => b.lang === '${target}')?.getAttribute('aria-pressed')`);
-      if (on !== 'true') await click(studio!, names[target], '[aria-labelledby=tgt-lang-label]');
+      const on = await studio!.eval(`document.querySelector('${to} button[lang=${target}]').getAttribute('aria-pressed')`);
+      if (on !== 'true') await click(studio!, names[target], to);
+      await Bun.sleep(100);
     }
-    await Bun.sleep(300);
+    await Bun.sleep(200);
     const { language } = (await (await fetch(`${app.base}/api/config`)).json()) as any;
     if (language.sourceLang !== arg.source || targets.some((x) => !language.targetLangs.includes(x))) throw new Error(JSON.stringify(language));
     return `${language.sourceLang} to ${language.targetLangs}`;
