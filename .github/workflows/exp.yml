@@ -1,4 +1,4 @@
-name: Windows experiments (translator)
+name: Windows experiments (window)
 on:
   push:
     branches: ['claude/exp-translator-**']
@@ -7,18 +7,10 @@ permissions:
 jobs:
   tr:
     runs-on: windows-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        s: ['en', 'th', 'ja']
-        n: [1, 2]
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run build:ui
-      - run: bun scripts/e2e/tour.ts --source ${{ matrix.s }} --targets ${{ matrix.s == 'en' && 'th,ja' || matrix.s == 'th' && 'ja,en' || 'th,en' }} --setup-only --out shots
-        timeout-minutes: 4
+      - run: bun scripts/exp-win.ts
