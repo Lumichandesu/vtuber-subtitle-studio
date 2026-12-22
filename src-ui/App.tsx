@@ -104,6 +104,16 @@ export const App: React.FC = () => {
     setDialog(null);
   };
 
+  // Settings of a fresh start or of an earlier Pro install, brought to what this edition has.
+  useEffect(() => {
+    if (edition !== 'free' || !server.loaded) return;
+    const change: Partial<TranslationConfig> = {};
+    if (language.aiEngine !== 'built-in') change.aiEngine = 'built-in';
+    const shown = language.targetLangs.filter((x) => x !== language.sourceLang);
+    if (shown.length > 1) change.targetLangs = [shown.includes('en') && language.sourceLang === 'th' ? 'en' : shown[0]];
+    if (Object.keys(change).length) updateLanguage(change);
+  }, [edition, server.loaded, language, updateLanguage]);
+
   // The mic comes on by itself only once it was allowed before, so nobody meets a permission box unasked.
   const triedAutoStart = useRef(false);
   useEffect(() => {

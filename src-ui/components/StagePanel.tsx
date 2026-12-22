@@ -74,6 +74,7 @@ export const StagePanel: React.FC<StagePanelProps> = ({ language, latest, latenc
             <span>{l.notMeasured}</span>
           ) : (
             <span>
+              {l.afterHearing}{' '}
               {latency.spoken !== undefined && <>{l.spokenIn} <b className="text-ink font-semibold">{latency.spoken} ms</b></>}
               {latency.spoken !== undefined && latency.translated !== undefined && <span aria-hidden="true"> · </span>}
               {latency.translated !== undefined && <>{l.translatedIn} <b className="text-ink font-semibold">{latency.translated} ms</b></>}

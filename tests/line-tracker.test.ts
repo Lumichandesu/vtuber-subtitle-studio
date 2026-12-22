@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { downloadOrder } from '../src-ui/lib/localTranslator';
 import { LineTracker, type HeardLine } from '../src-ui/lib/lineTracker';
 
 const r = (transcript: string, isFinal = false) => ({ isFinal, 0: { transcript } });
@@ -45,5 +46,14 @@ describe('from recogniser results to lines', () => {
     tracker.reset();
     tracker.reset();
     expect(lines.map((l) => [l.text, l.isFinal])).toEqual([['hi', false], ['hi', true]]);
+  });
+});
+
+describe('downloading the browser\'s translator', () => {
+  it('asks first for the pair that brings every language along', () => {
+    expect(downloadOrder([['en', 'th'], ['en', 'ja']])).toEqual([['th', 'ja'], ['en', 'th'], ['en', 'ja']]);
+    expect(downloadOrder([['ja', 'th'], ['ja', 'en']])).toEqual([['ja', 'th'], ['ja', 'en']]);
+    expect(downloadOrder([['ja', 'en'], ['ja', 'th']])).toEqual([['ja', 'th'], ['ja', 'en']]);
+    expect(downloadOrder([['th', 'en']])).toEqual([['th', 'en']]);
   });
 });

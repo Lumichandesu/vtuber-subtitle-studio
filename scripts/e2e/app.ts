@@ -22,9 +22,11 @@ export async function startApp(root: string, settings: Record<string, unknown> =
     stdout: log,
     stderr: log,
   });
-  // The server writes the port it really got next to where it runs.
+  // The server writes the port it really got next to its settings (before 1.0.6: next to where it runs).
+  const written = [dir, root].map((folder) => path.join(folder, 'active_port.txt'));
+  for (const file of written) fs.rmSync(file, { force: true });
   for (let i = 0; i < 200; i++) {
-    for (const p of [port, Number(fs.existsSync(path.join(root, 'active_port.txt')) && fs.readFileSync(path.join(root, 'active_port.txt'), 'utf-8'))]) {
+    for (const p of written.map((file) => (fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf-8')) : 0))) {
       if (!p) continue;
       const ok = await fetch(`http://127.0.0.1:${p}/ping`).then((r) => r.ok, () => false);
       if (ok) {

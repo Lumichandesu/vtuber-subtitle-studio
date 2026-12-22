@@ -10,6 +10,7 @@ export interface LayoutText {
   stageTitle: string;
   stageDesc: string;
   hideNow: string;
+  afterHearing: string;
   spokenIn: string;
   translatedIn: string;
   latencyHint: string;
@@ -60,9 +61,10 @@ export const LAYOUT_TEXT: Record<UILang, LayoutText> = {
     stageTitle: 'บนจอสตรีม',
     stageDesc: 'ภาพเดียวกับที่ผู้ชมเห็นใน OBS',
     hideNow: 'ซ่อนซับตอนนี้',
-    spokenIn: 'คำพูดขึ้นจอใน',
-    translatedIn: 'คำแปลขึ้นจอใน',
-    latencyHint: 'วัดจริงจากประโยคล่าสุด นับจากตอนที่เบราว์เซอร์ได้ยินคำ จนซับขึ้นจอ',
+    afterHearing: 'หลังถอดเสียง',
+    spokenIn: 'คำพูดขึ้นใน',
+    translatedIn: 'คำแปลขึ้นใน',
+    latencyHint: 'วัดจริงจากประโยคล่าสุด นับจากตอนที่เบราว์เซอร์ถอดเสียงเป็นคำเสร็จ จนซับขึ้นจอ ไม่รวมเวลาที่เบราว์เซอร์ใช้ฟัง',
     notMeasured: 'ลองพูดเพื่อวัด',
     tabs: { language: 'ภาษาและตัวแปล', look: 'หน้าตาซับ', mic: 'ไมค์' },
     settingsLabel: 'การตั้งค่า',
@@ -130,9 +132,10 @@ export const LAYOUT_TEXT: Record<UILang, LayoutText> = {
     stageTitle: '配信画面',
     stageDesc: '視聴者が OBS で見るものと同じです',
     hideNow: '字幕を今すぐ消す',
-    spokenIn: '話した言葉の表示まで',
-    translatedIn: '翻訳の表示まで',
-    latencyHint: '最新の一文で実測。ブラウザが言葉を聞き取ってから画面に出るまでの時間です',
+    afterHearing: '聞き取り後',
+    spokenIn: '言葉',
+    translatedIn: '翻訳',
+    latencyHint: '最新の一文で実測。ブラウザが声を文字にしてから画面に出るまでの時間で、ブラウザが聞き取る時間は含みません',
     notMeasured: '話すと計測します',
     tabs: { language: '言語と翻訳', look: '字幕の見た目', mic: 'マイク' },
     settingsLabel: '設定',
@@ -200,9 +203,10 @@ export const LAYOUT_TEXT: Record<UILang, LayoutText> = {
     stageTitle: 'On stream',
     stageDesc: 'Exactly what viewers see in OBS',
     hideNow: 'Hide the subtitles now',
-    spokenIn: 'Words on screen in',
-    translatedIn: 'Translation on screen in',
-    latencyHint: 'Measured on your latest line, from when the browser heard the words to when they were on screen',
+    afterHearing: 'After recognition:',
+    spokenIn: 'words in',
+    translatedIn: 'translation in',
+    latencyHint: 'Measured on your latest line, from when the browser had turned your voice into words to when they were on screen. The time the browser needs to listen is not in it',
     notMeasured: 'Say something to measure',
     tabs: { language: 'Languages', look: 'Subtitle look', mic: 'Mic' },
     settingsLabel: 'Settings',

@@ -122,7 +122,7 @@ export const GuideModal: React.FC<GuideModalProps> = (p) => {
                 <span>{STUDIO_TEXT[p.uiLang].problems[p.problem]}</span>
               </p>
             )}
-            {(p.isRecording || local.state === 'unsupported') && p.language.aiEngine === 'built-in' && <LocalState status={local} uiLang={p.uiLang} />}
+            {(p.isRecording || local.state === 'unsupported') && p.language.aiEngine === 'built-in' && <LocalState status={local} uiLang={p.uiLang} edition={p.edition} />}
           </div>
         )}
 

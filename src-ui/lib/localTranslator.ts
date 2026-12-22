@@ -26,6 +26,18 @@ export type LocalStatus =
   | { state: 'failed' }
   | { state: 'ready' };
 
+/**
+ * Chrome keeps one download per language beside English, and going from Thai to Japanese passes
+ * through English. So a pair without English comes first: it brings everything the others need, and
+ * the single click that a page is allowed to download with is enough for all of them.
+ */
+export function downloadOrder(pairs: [string, string][]): [string, string][] {
+  const others = [...new Set(pairs.flat())].filter((l) => l !== 'en');
+  const all = others.length > 1 ? [[others[0], others[1]] as [string, string], ...pairs] : pairs;
+  const key = (p: [string, string]) => p.join('>');
+  return all.filter((p, i) => all.findIndex((q) => key(q) === key(p)) === i);
+}
+
 export class LocalTranslator {
   private made = new Map<string, BrowserTranslator>();
   private making = new Map<string, Promise<BrowserTranslator>>();
@@ -33,6 +45,8 @@ export class LocalTranslator {
   private status: LocalStatus = { state: 'checking' };
   private pairs: [string, string][] = [];
   private checkNo = 0;
+  private preparing: Promise<boolean> | null = null;
+  private wanted: [string, string[]] = ['ja', []];
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -48,6 +62,7 @@ export class LocalTranslator {
   /** Looks at what the chosen languages need. What is already downloaded is made ready at once. */
   async use(source: string, targets: string[]): Promise<void> {
     const no = ++this.checkNo;
+    this.wanted = [source, targets];
     // "auto" is settled per line by the server, so every language it can turn out to be is made ready.
     const sources = source === 'auto' ? ['ja', 'th', 'en'] : [source];
     this.pairs = sources.flatMap((s) => targets.filter((t) => t !== s).map((t): [string, string] => [s, t]));
@@ -71,21 +86,34 @@ export class LocalTranslator {
   }
 
   /** Downloads what is missing. Browsers allow this only from a click. */
-  async prepare(): Promise<boolean> {
+  prepare(): Promise<boolean> {
+    // The guide and the mic button may both ask; one download serves both.
+    this.preparing ??= this.download().finally(() => {
+      this.preparing = null;
+      // Another language was picked meanwhile, so what was downloaded may already cover it.
+      if (this.status.state === 'needs_download') void this.use(...this.wanted);
+    });
+    return this.preparing;
+  }
+
+  private async download(): Promise<boolean> {
     if (this.status.state === 'ready') return true;
     if (!factory() || this.status.state === 'unsupported') return false;
     const no = this.checkNo;
-    const progress = this.pairs.map(() => 0);
-    this.set({ state: 'downloading', percent: 0 });
+    const order = downloadOrder(this.pairs);
+    const show = (part: number) => {
+      if (no === this.checkNo) this.set({ state: 'downloading', percent: Math.min(99, Math.round(part * 100)) });
+    };
+    show(0);
     try {
-      await Promise.all(this.pairs.map(([s, t], i) => this.make(s, t, (part) => {
-        progress[i] = part;
-        if (no === this.checkNo) this.set({ state: 'downloading', percent: Math.round((progress.reduce((a, b) => a + b, 0) / progress.length) * 100) });
-      })));
+      // One after another: Chrome can leave the second of two downloads started together hanging.
+      for (const [i, [s, t]] of order.entries()) await this.make(s, t, (part) => show((i + part) / order.length));
       if (no === this.checkNo) this.set({ state: 'ready' });
       return true;
-    } catch {
-      if (no === this.checkNo) this.set({ state: 'failed' });
+    } catch (err) {
+      // The click was too long ago for the next language: the button comes back for one more press.
+      const again = (err as DOMException)?.name === 'NotAllowedError';
+      if (no === this.checkNo) this.set({ state: again ? 'needs_download' : 'failed' });
       return false;
     }
   }

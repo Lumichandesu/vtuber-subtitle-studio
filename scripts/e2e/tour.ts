@@ -22,6 +22,7 @@ const { values: arg } = parseArgs({
   options: {
     edition: { type: 'string', default: 'pro' }, wav: { type: 'string' }, source: { type: 'string', default: 'ja' }, targets: { type: 'string', default: 'th,en' },
     out: { type: 'string', default: 'shots' }, obs: { type: 'boolean', default: false }, profile: { type: 'string' }, browser: { type: 'string', default: 'chrome' },
+    'setup-only': { type: 'boolean', default: false },
   },
 });
 const out = path.resolve(arg.out!);
@@ -87,13 +88,23 @@ try {
     await shot('guide-2-mic-off');
     await click(studio!, th.l.guide.micStart);
     await studio!.waitFor(`document.body.innerText.includes(${JSON.stringify(th.l.guide.micListening)})`);
-    await studio!.waitFor(`document.body.innerText.includes(${JSON.stringify(th.s.localReady)})`, 90_000);
-    if (!wav) return 'no recording, so no speech';
+    const { localReady, localUnsupported } = th.s;
+    await studio!.waitFor(`[${JSON.stringify(localReady)}, ${JSON.stringify(localUnsupported)}].some((s) => document.body.innerText.includes(s))`, 60_000);
+    if (await studio!.eval(`document.body.innerText.includes(${JSON.stringify(localUnsupported)})`)) {
+      await shot(`guide-2-${arg.browser}-no-translator`);
+      if (arg.browser === 'edge') return 'this Edge has no translator, and the guide says so';
+      throw new Error('no translator in this browser');
+    }
+    const line = { th: 'วันนี้อากาศดีมากเลย', ja: '今日は本当に天気がいいですね', en: 'The weather is really nice today' }[arg.source as 'th'];
+    const { subtitle }: any = await (await fetch(`${app.base}/api/subtitles/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: line }) })).json();
+    if (targets.some((x) => !subtitle.translations[x])) throw new Error(JSON.stringify(subtitle));
+    if (!wav || arg['setup-only']) return subtitle.translations;
     await studio!.waitFor(`document.querySelectorAll('.box p[lang]').length >= ${targets.length}`, 40_000);
     await studio!.waitFor(`document.body.innerText.includes(${JSON.stringify(th.l.guide.micHeard)})`, 20_000);
     await shot('guide-2-mic-heard');
     return studio!.eval(`document.querySelector('.box[aria-live]').innerText.replace(/\\s+/g, ' ')`);
   });
+  if (arg['setup-only']) throw 'done';
   await step('the OBS step', async () => {
     await click(studio!, th.l.next);
     await studio!.waitFor(`document.body.innerText.includes(${JSON.stringify(th.l.obs.add)})`);
@@ -223,6 +234,8 @@ try {
   await step('no errors in the page', async () => {
     if (errors.length) throw new Error(errors.slice(0, 5).join(' | '));
   });
+} catch (err) {
+  if (err !== 'done') throw err;
 } finally {
   await browser.close();
   await obs?.stop();

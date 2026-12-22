@@ -67,7 +67,7 @@ export const EnginePanel: React.FC<EnginePanelProps> = ({ language, keys, engine
       {provider ? (
         <KeyForm key={provider.id} provider={provider} status={keys[provider.id]} language={language} uiLang={uiLang} onChangeLanguage={onChangeLanguage} />
       ) : (
-        <LocalState status={local} uiLang={uiLang} />
+        <LocalState status={local} uiLang={uiLang} edition={edition} />
       )}
 
       {provider && (
@@ -108,7 +108,7 @@ const EngineTile: React.FC<EngineTileProps> = ({ icon: Icon, name, tag, tone, de
 );
 
 /** The built-in translator: ready, or one press away from it. */
-export const LocalState: React.FC<{ status: ReturnType<typeof useLocalTranslator>; uiLang: UILang }> = ({ status, uiLang }) => {
+export const LocalState: React.FC<{ status: ReturnType<typeof useLocalTranslator>; uiLang: UILang; edition: AppEdition }> = ({ status, uiLang, edition }) => {
   const t = STUDIO_TEXT[uiLang];
   if (status.state === 'ready') {
     return (
@@ -128,10 +128,16 @@ export const LocalState: React.FC<{ status: ReturnType<typeof useLocalTranslator
   }
   if (status.state === 'unsupported') {
     return (
-      <p className="notice notice-warn" role="alert">
+      <div className="notice notice-warn" role="alert">
         <CircleAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-        <span>{t.localUnsupported}</span>
-      </p>
+        <div className="space-y-2">
+          <p>{t.localUnsupported}{edition === 'pro' && <span className="block">{t.orOwnKey}</span>}</p>
+          <a href="https://www.google.com/chrome/" target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+            <span>{t.getChrome}</span>
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
     );
   }
   const downloading = status.state === 'downloading';

@@ -20,7 +20,6 @@ export interface Page {
 }
 
 export interface Browser {
-  proc: ReturnType<typeof Bun.spawn>;
   port: number;
   version: string;
   newPage(url?: string, opts?: { newWindow?: boolean }): Promise<Page>;
@@ -97,6 +96,11 @@ export async function launchBrowser(
     'about:blank',
   ];
   const proc = Bun.spawn([exe, ...args], { stdout: 'ignore', stderr: 'ignore' });
+  return connectBrowser(port, proc);
+}
+
+/** Drives a browser that was started with --remote-debugging-port, by this script or by the app itself. */
+export async function connectBrowser(port: number, proc?: ReturnType<typeof Bun.spawn>): Promise<Browser> {
   const base = `http://127.0.0.1:${port}`;
   let version = '';
   let rootUrl = '';
@@ -110,7 +114,7 @@ export async function launchBrowser(
       await Bun.sleep(100);
     }
   }
-  if (!version) throw new Error(`${exe} did not open its debugging port`);
+  if (!version) throw new Error(`no browser on debugging port ${port}`);
   const root = await connect(rootUrl);
 
   const list = async () => (await (await fetch(`${base}/json/list`)).json()) as any[];
@@ -167,7 +171,6 @@ export async function launchBrowser(
   };
 
   return {
-    proc,
     port,
     version,
     attach,
@@ -183,6 +186,7 @@ export async function launchBrowser(
     async close() {
       // Asked to close, the browser saves its profile (the downloaded translator included).
       await Promise.race([root.send('Browser.close').catch(() => {}), Bun.sleep(3000)]);
+      if (!proc) return;
       await Promise.race([proc.exited, Bun.sleep(5000)]);
       proc.kill();
     },

@@ -8,7 +8,8 @@
  * - speech start and end: from the microphone's own signal inside the studio page;
  * - text on screen: from the overlay page, in the frame after its text changed.
  * It also works on versions before 1.0.6, which called the recogniser without a track: the track of
- * the microphone they had opened is passed in for them, since a test PC has no default mic.
+ * the microphone they had opened is passed in for them, since a test PC has no default mic. That
+ * can only help them.
  */
 import fs from 'fs';
 import os from 'os';
@@ -36,7 +37,8 @@ const LISTEN = `(() => {
   const md = navigator.mediaDevices;
   const open = md.getUserMedia.bind(md);
   md.getUserMedia = async (c) => {
-    const stream = await open(c);
+    // Before 1.0.6 the studio asked for a mic named "default", which a test PC does not have.
+    const stream = await open(c).catch(() => open({ audio: { ...c.audio, deviceId: undefined } }));
     track = stream.getAudioTracks()[0];
     const ctx = new AudioContext();
     const an = ctx.createAnalyser();

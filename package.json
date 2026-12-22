@@ -1,6 +1,6 @@
 {
   "name": "vtuber-subtitle-app",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Real-time OBS AI Subtitle & Live Translator for VTubers (TH / JP / EN)",
   "private": true,
   "type": "module",
@@ -8,9 +8,10 @@
     "dev": "bun run --watch src-server/server.ts",
     "dev:server": "bun run --watch src-server/server.ts",
     "dev:ui": "vite",
-    "build": "bun run scripts/build-exe.ts",
+    "build": "bun run scripts/package.ts",
     "build:ui": "vite build",
     "build:server": "bun build --compile --minify --target=bun-windows-x64 ./src-server/server.ts --outfile ./dist/vtuber-subtitle-server.exe",
+    "package": "bun run scripts/package.ts",
     "start": "bun run src-server/server.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit -p ."

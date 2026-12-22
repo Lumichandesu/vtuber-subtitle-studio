@@ -21,6 +21,8 @@ export interface StudioText {
   localDownloading: (percent: number) => string;
   localFailed: string;
   localUnsupported: string;
+  orOwnKey: string;
+  getChrome: string;
   localChecking: string;
   providers: Record<ProviderId, ProviderText>;
   keyLabel: string;
@@ -55,7 +57,9 @@ export const STUDIO_TEXT: Record<UILang, StudioText> = {
     localDownload: 'ดาวน์โหลดตัวแปล',
     localDownloading: (p) => `กำลังดาวน์โหลด ${p}%`,
     localFailed: 'ดาวน์โหลดไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองอีกครั้ง',
-    localUnsupported: 'เบราว์เซอร์นี้ยังแปลในเครื่องไม่ได้ ลง Google Chrome เวอร์ชันล่าสุดแล้วเปิดโปรแกรมใหม่ หรือใช้ API key ของตัวเอง',
+    localUnsupported: 'เบราว์เซอร์นี้ยังแปลในเครื่องไม่ได้ ลง Google Chrome เวอร์ชันล่าสุด แล้วปิดโปรแกรมและเปิดใหม่ โปรแกรมจะใช้ Chrome ให้เอง',
+    orOwnKey: 'หรือเลือกบริการอื่นด้านบนแล้วใช้ API key ของตัวเอง',
+    getChrome: 'โหลด Google Chrome',
     localChecking: 'กำลังตรวจตัวแปล',
     providers: {
       gemini: {
@@ -130,7 +134,9 @@ export const STUDIO_TEXT: Record<UILang, StudioText> = {
     localDownload: '翻訳データをダウンロード',
     localDownloading: (p) => `ダウンロード中 ${p}%`,
     localFailed: 'ダウンロードできませんでした。ネット接続を確認してもう一度お試しください',
-    localUnsupported: 'このブラウザでは PC 内翻訳が使えません。最新の Google Chrome を入れて開き直すか、自分の API キーを使ってください',
+    localUnsupported: 'このブラウザでは PC 内翻訳が使えません。最新の Google Chrome を入れて、アプリを開き直してください。自動で Chrome を使います',
+    orOwnKey: '上の別のサービスを選び、自分の API キーを使うこともできます',
+    getChrome: 'Google Chrome を入手',
     localChecking: '翻訳機能を確認しています',
     providers: {
       gemini: {
@@ -205,7 +211,9 @@ export const STUDIO_TEXT: Record<UILang, StudioText> = {
     localDownload: 'Download the translator',
     localDownloading: (p) => `Downloading ${p}%`,
     localFailed: 'The download did not finish. Check your internet and try again',
-    localUnsupported: 'This browser cannot translate on the PC yet. Install the latest Google Chrome and reopen the app, or use your own API key',
+    localUnsupported: 'This browser cannot translate on the PC yet. Install the latest Google Chrome, then close this program and open it again. It uses Chrome by itself',
+    orOwnKey: 'Or pick another service above and use your own API key',
+    getChrome: 'Get Google Chrome',
     localChecking: 'Checking the translator',
     providers: {
       gemini: {
