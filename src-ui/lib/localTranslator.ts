@@ -176,8 +176,17 @@ export class LocalTranslator {
   /** Never waits for a download: a language that is not ready yet is simply missing from the line. */
   async translate(source: string, target: string, text: string): Promise<string> {
     const pair: Pair = [source, target];
-    if (this.making.has(keyOf(pair))) throw new Error('not ready');
-    return (await this.make(pair)).translate(text);
+    const key = keyOf(pair);
+    if (this.making.has(key)) throw new Error('not ready');
+    const translator = await this.make(pair);
+    try {
+      return await translator.translate(text);
+    } catch (err) {
+      // The browser can close a translator, or hand one out a moment before its files are in place. A new one works.
+      console.warn(`[Translator] ${key}: ${err}. Trying once more.`);
+      if (this.made.get(key) === translator) this.made.delete(key);
+      return (await this.make(pair)).translate(text);
+    }
   }
 }
 

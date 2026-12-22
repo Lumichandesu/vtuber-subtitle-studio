@@ -63,7 +63,10 @@ try {
   studio = await browser.newPage();
   const errors: string[] = [];
   studio.on('Runtime.exceptionThrown', (p) => errors.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text));
-  studio.on('Runtime.consoleAPICalled', (p) => { if (p.type === 'error') errors.push(p.args.map((a: any) => a.value ?? a.description).join(' ')); });
+  studio.on('Runtime.consoleAPICalled', (p) => {
+    if (p.type === 'warning') console.log('      page: ' + p.args.map((a: any) => a.value ?? a.description).join(' '));
+    if (p.type === 'error') errors.push(p.args.map((a: any) => a.value ?? a.description).join(' '));
+  });
   await studio.setViewport(1600, 900);
 
   await step('the guide opens on the first visit', async () => {

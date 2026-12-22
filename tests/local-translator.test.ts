@@ -96,6 +96,18 @@ describe('the translator built into the browser', () => {
     expect(chrome.asked).toEqual(['ja>en']);
   });
 
+  it('makes a new one when the browser closed the old', async () => {
+    chrome.made = new Set(['ja>th']);
+    const t = new LocalTranslator();
+    await t.use('ja', ['th']);
+    const create = chrome.create;
+    let made = 0;
+    (t as any).made.set('ja>th', { translate: async () => { throw new DOMException('gone', 'InvalidStateError'); } });
+    chrome.create = (o: any) => { made++; return create(o); };
+    expect(await t.translate('ja', 'th', 'x')).toBe('ja>th:x');
+    expect(made).toBe(1);
+  });
+
   it('says so when the browser has none', async () => {
     g.Translator = undefined;
     const t = new LocalTranslator();
