@@ -23,7 +23,7 @@ export interface Browser {
   proc: ReturnType<typeof Bun.spawn>;
   port: number;
   version: string;
-  newPage(url?: string): Promise<Page>;
+  newPage(url?: string, opts?: { newWindow?: boolean }): Promise<Page>;
   pages(): Promise<{ id: string; url: string; type: string }[]>;
   attach(targetId: string): Promise<Page>;
   close(): Promise<void>;
@@ -99,15 +99,19 @@ export async function launchBrowser(
   const proc = Bun.spawn([exe, ...args], { stdout: 'ignore', stderr: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
   let version = '';
+  let rootUrl = '';
   for (let i = 0; i < 150; i++) {
     try {
-      version = ((await (await fetch(`${base}/json/version`)).json()) as any).Browser;
+      const info: any = await (await fetch(`${base}/json/version`)).json();
+      version = info.Browser;
+      rootUrl = info.webSocketDebuggerUrl;
       break;
     } catch {
       await Bun.sleep(100);
     }
   }
   if (!version) throw new Error(`${exe} did not open its debugging port`);
+  const root = await connect(rootUrl);
 
   const list = async () => (await (await fetch(`${base}/json/list`)).json()) as any[];
 
@@ -167,9 +171,9 @@ export async function launchBrowser(
     port,
     version,
     attach,
-    async newPage(url = 'about:blank') {
-      const t: any = await (await fetch(`${base}/json/new?${encodeURIComponent('about:blank')}`, { method: 'PUT' })).json();
-      const page = await attach(t.id);
+    async newPage(url = 'about:blank', { newWindow = false } = {}) {
+      const { targetId } = await root.send('Target.createTarget', { url: 'about:blank', newWindow });
+      const page = await attach(targetId);
       if (url !== 'about:blank') await page.goto(url);
       return page;
     },
@@ -177,8 +181,10 @@ export async function launchBrowser(
       return (await list()).filter((t) => t.type === 'page').map((t) => ({ id: t.id, url: t.url, type: t.type }));
     },
     async close() {
+      // Asked to close, the browser saves its profile (the downloaded translator included).
+      await Promise.race([root.send('Browser.close').catch(() => {}), Bun.sleep(3000)]);
+      await Promise.race([proc.exited, Bun.sleep(5000)]);
       proc.kill();
-      await proc.exited;
     },
   };
 }
