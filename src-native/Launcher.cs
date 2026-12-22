@@ -31,7 +31,7 @@ namespace VTuberSubtitleStudio
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
 
         static Process server;
-        static Process window;
+        static System.Windows.Forms.Timer watch;
         static StreamWriter log;
         static NotifyIcon tray;
         static SynchronizationContext ui;
@@ -271,22 +271,44 @@ namespace VTuberSubtitleStudio
             {
                 ProcessStartInfo info = new ProcessStartInfo(browser, a.ToString());
                 info.UseShellExecute = false;
-                Process started = Process.Start(info);
-                DateTime at = DateTime.UtcNow;
-                bool firstWindow = window == null || window.HasExited;
-                if (!firstWindow) return; // it opened in the browser that is already running
-                window = started;
-                started.EnableRaisingEvents = true;
-                started.Exited += delegate
-                {
-                    // Gone at once means another process took the window over; then the tray icon closes the program.
-                    if ((DateTime.UtcNow - at).TotalSeconds < 5) { window = null; return; }
-                    ui.Post(delegate { Quit(); }, null);
-                };
+                using (Process.Start(info)) { }
+                WatchWindow(Path.Combine(profile, "lockfile"));
             }
             catch (Exception ex)
             {
                 Tell(Say("เปิดหน้าต่างไม่ได้", "ウィンドウを開けませんでした。", "The window could not open.") + "\n\n" + ex.Message);
+            }
+        }
+
+        /// Closing the window ends the program. A browser keeps "lockfile" in its profile for as long as it
+        /// runs. That is a surer sign than the process started above, which may hand over to another one.
+        static void WatchWindow(string lockFile)
+        {
+            if (watch != null) watch.Dispose();
+            watch = new System.Windows.Forms.Timer();
+            bool seen = false;
+            int gone = 0;
+            watch.Interval = 500;
+            watch.Tick += delegate
+            {
+                if (File.Exists(lockFile)) { seen = true; gone = 0; }
+                else if (seen && ++gone >= 3) { watch.Stop(); Quit(); }
+            };
+            watch.Start();
+        }
+
+        static void CloseWindow()
+        {
+            foreach (string name in new string[] { "chrome", "msedge" })
+            {
+                foreach (Process p in Process.GetProcessesByName(name))
+                {
+                    try
+                    {
+                        if (p.MainWindowTitle.StartsWith(AppName) && p.CloseMainWindow()) p.WaitForExit(4000);
+                    }
+                    catch { }
+                }
             }
         }
 
@@ -319,12 +341,8 @@ namespace VTuberSubtitleStudio
             if (closing) return;
             closing = true;
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
-            try
-            {
-                if (window != null) window.Refresh();
-                if (window != null && !window.HasExited && window.CloseMainWindow()) window.WaitForExit(4000);
-            }
-            catch { }
+            if (watch != null) watch.Stop();
+            CloseWindow();
             try
             {
                 if (server != null && !server.HasExited)

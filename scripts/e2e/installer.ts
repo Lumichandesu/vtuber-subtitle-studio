@@ -86,6 +86,7 @@ await step('settings changed a moment before closing are kept', async () => {
   await fetch(`http://127.0.0.1:${port()}/api/config/language`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"sourceLang":"th","targetLangs":["ja"]}' });
   check((await run(exe, '--quit')) === 0, 'it did not close');
   await until('processes gone', allGone);
+  check(!fs.existsSync(path.join(data, 'chrome', 'lockfile')), 'the window is still open');
   const saved = JSON.parse(fs.readFileSync(path.join(data, 'vtuber_config.json'), 'utf-8'));
   check(saved.language.sourceLang === 'th' && saved.language.targetLangs[0] === 'ja', JSON.stringify(saved.language));
 });
@@ -105,7 +106,6 @@ await step('closing the window ends the whole program', async () => {
   await until('server', answers, 60_000);
   const browser = await connectBrowser(debugPort);
   await until('window', async () => (await browser.pages()).length > 0);
-  await Bun.sleep(5500);
   await browser.close();
   await until('processes gone', allGone, 15_000);
 });
