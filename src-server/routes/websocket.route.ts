@@ -60,6 +60,7 @@ export const websocketRoute = new Elysia().ws('/ws', {
         keys: keyStore.status(),
         engine: aiTranslator.getStatus(),
         overlay: overlays.status(),
+        firstRun: stateStore.firstRun,
       }),
     };
     send(JSON.stringify(init));

@@ -174,6 +174,7 @@ export type WsServerEvent =
       keys?: Record<ProviderId, KeyStatus>;
       engine?: EngineStatus;
       overlay?: OverlayStatus;
+      firstRun?: boolean;
     }
   | { type: 'subtitle_live'; payload: SubtitlePayload }
   | { type: 'subtitle_final'; payload: SubtitlePayload }

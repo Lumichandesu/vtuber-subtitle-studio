@@ -50,6 +50,7 @@ export interface TranscriptOptions {
 export function useServerSync() {
   const [isConnected, setIsConnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [firstRun, setFirstRun] = useState(false);
   const [activePort, setActivePort] = useState<number>(Number(window.location.port) || 18890);
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE);
   const [language, setLanguage] = useState<TranslationConfig>(DEFAULT_LANGUAGE);
@@ -100,6 +101,7 @@ export function useServerSync() {
             if (msg.keys) setKeys(msg.keys);
             if (msg.engine) setEngine(msg.engine);
             if (msg.overlay) setOverlay(msg.overlay);
+            if (msg.firstRun) setFirstRun(true);
             setLoaded(true);
             break;
           case 'style_updated': setStyle(msg.payload); break;
@@ -211,6 +213,7 @@ export function useServerSync() {
   return {
     isConnected,
     loaded,
+    firstRun,
     activePort,
     style,
     language,

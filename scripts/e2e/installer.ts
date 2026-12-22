@@ -68,6 +68,8 @@ await step('opens the studio in a window of its own', async () => {
   const total = Math.round(performance.now() - t);
   const version = await page.eval<string>(`document.querySelector('footer').innerText`);
   if (shots) await page.screenshot(path.join(shots, 'installed-first-start.png'));
+  // Windows on the test PC is in English, so that is what the guide suggests.
+  await page.waitFor(`document.querySelector('[role=dialog] [aria-labelledby=src-lang-label] button[lang=en]').getAttribute('aria-pressed') === 'true'`);
   check(await page.eval(`matchMedia('(display-mode: standalone)').matches || !window.locationbar.visible`), 'it is an ordinary browser tab');
   return `server after ${server} ms, guide on screen after ${total} ms, ${browser.version}, ${version.replace(/\s+/g, ' ')}`;
 });

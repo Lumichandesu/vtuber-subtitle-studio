@@ -104,6 +104,15 @@ export const App: React.FC = () => {
     setDialog(null);
   };
 
+  // On the very first start the guide opens with the language Windows is in as the spoken one.
+  const pickedLanguages = useRef(false);
+  useEffect(() => {
+    if (!server.loaded || !server.firstRun || pickedLanguages.current || localStorage.getItem(GUIDE_KEY) === '1') return;
+    pickedLanguages.current = true;
+    const others = (['en', 'ja', 'th'] as const).filter((x) => x !== uiLang);
+    updateLanguage({ sourceLang: uiLang, targetLangs: edition === 'free' ? others.slice(0, 1) : [...others] });
+  }, [server.loaded, server.firstRun, uiLang, edition, updateLanguage]);
+
   // Settings of a fresh start or of an earlier Pro install, brought to what this edition has.
   useEffect(() => {
     if (edition !== 'free' || !server.loaded) return;

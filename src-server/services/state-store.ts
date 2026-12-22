@@ -84,6 +84,8 @@ class StateStore extends EventEmitter {
   private subtitles = new Map<string, SubtitlePayload>();
   private readonly maxHistorySize = 20000;
   private activePort = 18890;
+  /** No settings were saved before this start, so the studio may pick languages that fit the user's PC. */
+  public readonly firstRun = !fs.existsSync(CONFIG_FILE_PATH);
   private lastPort: number | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   /** Keys an older version kept in the settings file, waiting to be moved to the key store. */
