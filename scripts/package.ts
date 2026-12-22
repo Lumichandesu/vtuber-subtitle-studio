@@ -16,7 +16,9 @@ import { $ } from 'bun';
 import fs from 'fs';
 import path from 'path';
 import { parseArgs } from 'util';
+import * as ResEdit from 'resedit';
 import { version } from '../package.json';
+import { thirdPartyNotices } from './notices';
 
 const { values: arg } = parseArgs({
   options: { edition: { type: 'string', default: 'free' }, out: { type: 'string', default: 'release/build' }, 'no-installer': { type: 'boolean', default: false } },
@@ -36,10 +38,21 @@ console.log(`[1/4] Studio (${edition}) ${version}`);
 await $`bun x vite build --outDir ${path.join(files, 'ui')} --emptyOutDir --logLevel warn`.env({ ...process.env, VITE_APP_EDITION: edition });
 
 console.log('[2/4] Server');
-await $`bun build src-server/server.ts --compile --minify --target=bun-windows-x64-baseline --outfile=${path.join(files, 'vtuber-subtitle-server.exe')}`.quiet();
+const target = 'bun-windows-x64-baseline';
+const buildServer = (...more: string[]) => $`bun build src-server/server.ts --compile --minify --target=${target} --outfile=${path.join(files, 'vtuber-subtitle-server.exe')} ${more}`.quiet();
+// The file is Bun with the server inside, so without this step Windows shows it as "Bun" by "Oven".
+// Bun can only set these details when it builds on Windows; this way works everywhere.
+const plainBun = path.join((await $`bun pm cache`.text()).trim(), `${target}-v${Bun.version}`);
+if (!fs.existsSync(plainBun)) await buildServer(); // downloads it
+const namedBun = path.join(root, 'dist', `${target}.exe`);
+nameServer(plainBun, namedBun);
+await buildServer(`--compile-executable-path=${namedBun}`);
 fs.mkdirSync(path.join(files, 'public'));
 fs.copyFileSync(path.join(root, 'src-server', 'public', 'overlay.html'), path.join(files, 'public', 'overlay.html'));
-fs.copyFileSync(edition === 'pro' ? path.join(native, 'licenses', 'PRO.txt') : path.join(root, 'LICENSE'), path.join(files, 'LICENSE.txt'));
+// With Windows line ends: the installer shows the licence on a page of its own.
+const windowsText = (text: string) => text.replace(/\r?\n/g, '\r\n');
+fs.writeFileSync(path.join(files, 'LICENSE.txt'), windowsText(fs.readFileSync(edition === 'pro' ? path.join(native, 'licenses', 'PRO.txt') : path.join(root, 'LICENSE'), 'utf-8')));
+fs.writeFileSync(path.join(files, 'THIRD-PARTY-NOTICES.txt'), windowsText(thirdPartyNotices()));
 
 console.log('[3/4] Launcher');
 const launcher = path.join(files, 'VTuber-Subtitle-Studio.exe');
@@ -65,4 +78,32 @@ fs.mkdirSync(out, { recursive: true });
 const setup = path.join(out, edition === 'pro' ? 'VTuber-Subtitle-Studio-Setup.exe' : 'VTuber-Subtitle-Studio-Free-Setup.exe');
 await $`${makensis} -V2 -DVERSION=${version} -DEDITION=${edition === 'pro' ? 'Pro' : 'Free'} -DFILES=${files} -DOUT=${setup} installer.nsi`.cwd(native);
 const bytes = fs.readFileSync(setup);
-console.log(`Done: ${setup}\n${(bytes.length / 1048576).toFixed(1)} MB, SHA-256 ${new Bun.CryptoHasher('sha256').update(bytes).digest('hex')}`);
+const hash = new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+// For the download page, so people can check that they got the file as it was made.
+fs.writeFileSync(`${setup}.sha256.txt`, `${hash}  ${path.basename(setup)}\n`);
+console.log(`Done: ${setup}\n${(bytes.length / 1048576).toFixed(1)} MB, SHA-256 ${hash}`);
+
+/** Copies Bun with this program's icon, name and owner in the file's details. */
+function nameServer(from: string, to: string) {
+  const exe = ResEdit.NtExecutable.from(fs.readFileSync(from), { ignoreCert: true });
+  const res = ResEdit.NtExecutableResource.from(exe);
+  const lang = 1033;
+  const icon = ResEdit.Data.IconFile.from(fs.readFileSync(path.join(native, 'app.ico')));
+  const group = ResEdit.Resource.IconGroupEntry.fromEntries(res.entries)[0];
+  ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, group.id, group.lang, icon.icons.map((i) => i.data));
+  const details = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0];
+  const [major, minor, patch] = version.split('.').map(Number);
+  details.setFileVersion(major, minor, patch, 0, lang);
+  details.setProductVersion(major, minor, patch, 0, lang);
+  details.setStringValues({ lang, codepage: 1200 }, {
+    ProductName: 'VTuber Subtitle Studio',
+    FileDescription: 'VTuber Subtitle Studio (subtitle server)',
+    CompanyName: 'Yomumi',
+    LegalCopyright: 'Copyright (c) 2026 Yomumi. Contains Bun, see THIRD-PARTY-NOTICES.txt',
+    InternalName: 'vtuber-subtitle-server',
+    OriginalFilename: 'vtuber-subtitle-server.exe',
+  });
+  details.outputToResourceEntries(res.entries);
+  res.outputResource(exe);
+  fs.writeFileSync(to, Buffer.from(exe.generate()));
+}

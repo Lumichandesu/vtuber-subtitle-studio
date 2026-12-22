@@ -22,6 +22,7 @@ import { LAYOUT_TEXT } from './i18n/layout';
 const ObsConnect = lazy(() => import('./components/ObsConnect').then((m) => ({ default: m.ObsConnect })));
 const GlossaryModal = lazy(() => import('./components/GlossaryModal').then((m) => ({ default: m.GlossaryModal })));
 const GuideModal = lazy(() => import('./components/GuideModal').then((m) => ({ default: m.GuideModal })));
+const AboutModal = lazy(() => import('./components/AboutModal').then((m) => ({ default: m.AboutModal })));
 const ManualModal = lazy(() => import('./components/ManualModal').then((m) => ({ default: m.ManualModal })));
 
 export type AppEdition = 'pro' | 'free';
@@ -50,7 +51,7 @@ function firstTheme(): 'dark' | 'light' {
 }
 
 type Tab = 'language' | 'look' | 'mic';
-type Dialog = 'obs' | 'glossary' | 'guide' | 'manual' | 'pro' | null;
+type Dialog = 'obs' | 'glossary' | 'guide' | 'manual' | 'about' | 'pro' | null;
 
 export const App: React.FC = () => {
   const edition = EDITION;
@@ -309,6 +310,7 @@ export const App: React.FC = () => {
             <Heart className="w-3 h-3 fill-[#F8B7CC] text-[#D97C9C]" aria-hidden="true" />
             Made by Lumichandesu
             <span className="tabular-nums">· v{__APP_VERSION__}</span>
+            <button type="button" onClick={() => setDialog('about')} className="btn btn-ghost btn-sm">© 2026 Yomumi · {l.about.license}</button>
           </span>
           <button type="button" onClick={() => setDialog('guide')} className="btn btn-ghost btn-sm">
             <Wand className="w-3.5 h-3.5" aria-hidden="true" />
@@ -324,6 +326,7 @@ export const App: React.FC = () => {
           </Modal>
         )}
         {dialog === 'glossary' && <GlossaryModal isOpen glossary={server.glossary} uiLang={uiLang} onClose={closeDialog} onUpdateGlossary={server.updateGlossary} />}
+        {dialog === 'about' && <AboutModal uiLang={uiLang} edition={edition} onClose={closeDialog} />}
         {dialog === 'manual' && <ManualModal uiLang={uiLang} edition={edition} onClose={closeDialog} />}
         {dialog === 'guide' && server.loaded && (
           <GuideModal

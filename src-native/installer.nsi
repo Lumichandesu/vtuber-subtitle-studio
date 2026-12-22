@@ -1,5 +1,5 @@
 ; Installer for VTuber Subtitle Studio. Built by scripts/package.ts:
-;   makensis -DVERSION=1.0.6 -DEDITION=Free -DFILES=build/free -DOUT=... src-native/installer.nsi
+;   makensis -DVERSION=1.0.7 -DEDITION=Free -DFILES=build/free -DOUT=... src-native/installer.nsi
 ;
 ; Installs for the current user only, so Windows asks for no administrator password. Settings and the
 ; downloaded translator live in %LOCALAPPDATA%\VTuber Subtitle Studio and survive an update.
@@ -28,11 +28,11 @@ ShowUninstDetails nevershow
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APP}"
-VIAddVersionKey "CompanyName" "Lumichandesu"
+VIAddVersionKey "CompanyName" "Yomumi"
 VIAddVersionKey "FileDescription" "${APP} ${EDITION} installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "Copyright (c) Lumichandesu"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Yomumi"
 
 !define MUI_ICON "app.ico"
 !define MUI_UNICON "app.ico"
@@ -40,6 +40,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) Lumichandesu"
 !define MUI_WELCOMEPAGE_TITLE "$(welcomeTitle)"
 !define MUI_WELCOMEPAGE_TEXT "$(welcomeText)"
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "${FILES}/LICENSE.txt"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "$(finishTitle)"
 !define MUI_FINISHPAGE_TEXT "$(finishText)"
@@ -113,7 +114,7 @@ Section
   WriteRegStr HKCU "Software\Lumichandesu\${APP}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNINSTALL}" "Publisher" "Lumichandesu"
+  WriteRegStr HKCU "${UNINSTALL}" "Publisher" "Yomumi"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -136,6 +137,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\vtuber-subtitle-server.exe"
   Delete "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APP}.lnk"

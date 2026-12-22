@@ -50,10 +50,20 @@ let firstPort = 0;
 
 await step('installs without a question or an administrator', async () => {
   check((await run(setup, '/S')) === 0, 'the installer reported a problem');
-  for (const f of ['VTuber-Subtitle-Studio.exe', 'vtuber-subtitle-server.exe', 'ui/index.html', 'public/overlay.html', 'LICENSE.txt', 'Uninstall.exe']) check(fs.existsSync(path.join(installed, f)), `missing ${f}`);
+  for (const f of ['VTuber-Subtitle-Studio.exe', 'vtuber-subtitle-server.exe', 'ui/index.html', 'public/overlay.html', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'Uninstall.exe']) check(fs.existsSync(path.join(installed, f)), `missing ${f}`);
   check(await ps(`Test-Path ([Environment]::GetFolderPath('Desktop') + '\\VTuber Subtitle Studio.lnk')`) === 'True', 'no desktop shortcut');
   check(await ps(`Test-Path ([Environment]::GetFolderPath('Programs') + '\\VTuber Subtitle Studio.lnk')`) === 'True', 'no Start menu entry');
   return ps(`$k = Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VTuberSubtitleStudio; "$($k.DisplayName) $($k.DisplayVersion), $([int]($k.EstimatedSize / 1024)) MB"`);
+});
+await step('Windows shows the name, the owner and the version of each file', async () => {
+  const { version } = await import('../../package.json');
+  const seen: string[] = [];
+  for (const file of [setup, exe, path.join(installed, 'vtuber-subtitle-server.exe')]) {
+    const info = JSON.parse(await ps(`(Get-Item '${file}').VersionInfo | Select-Object ProductName, CompanyName, LegalCopyright, FileDescription, ProductVersion | ConvertTo-Json`));
+    check(info.ProductName.trim() === 'VTuber Subtitle Studio' && info.CompanyName.trim() === 'Yomumi' && info.LegalCopyright.startsWith('Copyright (c) 2026 Yomumi') && info.ProductVersion.trim().startsWith(version), `${file}: ${JSON.stringify(info)}`);
+    seen.push(info.FileDescription.trim());
+  }
+  return seen;
 });
 await step('opens the studio in a window of its own', async () => {
   const t = performance.now();

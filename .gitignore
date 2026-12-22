@@ -13,6 +13,7 @@ release/build/
 *.zip
 *.ico
 !src-native/app.ico
+!public/favicon.ico
 *.obj
 *.pdb
 *.log

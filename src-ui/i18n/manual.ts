@@ -89,7 +89,8 @@ const th: ManualSection[] = [
       { problem: 'ในโปรแกรมมีซับ แต่ใน OBS ไม่มี', fix: 'ดูป้าย OBS ถ้ายังไม่ต่อ ให้กดเชื่อมต่อ OBS อีกครั้ง และดูว่า Subtitle Studio อยู่บนสุดในช่อง Sources ของฉากนั้น' },
       { problem: 'ลากไปวางใน OBS ไม่ได้', fix: 'ปิด OBS แล้วเปิดใหม่โดยไม่เลือก Run as administrator หรือใช้ปุ่มเพิ่มซับแทน' },
       { problem: 'ซับขึ้นช้า', fix: 'ใต้ภาพตัวอย่างมีเวลาที่วัดจริงของประโยคล่าสุด ถ้าคำแปลช้า ลองใช้ "แปลในเครื่อง" ส่วนเวลาที่เบราว์เซอร์ใช้ฟังเสียงขึ้นกับอินเทอร์เน็ต' },
-      { problem: 'Windows ขึ้นหน้าต่าง Windows protected your PC', fix: 'ไฟล์ติดตั้งยังไม่มีลายเซ็นดิจิทัล กด More info แล้ว Run anyway ถ้าคุณโหลดจากหน้าร้านของ Lumichandesu' },
+      { problem: 'Windows ขึ้นหน้าต่าง Windows protected your PC', fix: 'Windows ขึ้นแบบนี้กับโปรแกรมที่ยังไม่รู้จัก และไฟล์ติดตั้งนี้ไม่มีลายเซ็นดิจิทัลที่ต้องซื้อใบรับรอง ไม่ได้แปลว่าตรวจเจอไวรัส ถ้าคุณโหลดจากหน้าร้านของ Lumichandesu กด More info แล้วกด Run anyway' },
+      { problem: 'อยากแน่ใจว่าไฟล์ติดตั้งเป็นตัวจริง', fix: 'เปิด PowerShell ในโฟลเดอร์ที่โหลดไฟล์ไว้ แล้วพิมพ์ Get-FileHash ตามด้วยชื่อไฟล์ ตัวเลข SHA-256 ที่ได้ต้องตรงกับที่เขียนไว้ในหน้าดาวน์โหลด ถ้าไม่ตรง อย่าเปิดไฟล์นั้น' },
     ],
   },
   {
@@ -103,6 +104,17 @@ const th: ManualSection[] = [
         'โปรแกรมรับการเชื่อมต่อจากเครื่องนี้เท่านั้น และไม่มีระบบเก็บสถิติการใช้งาน',
       ] },
       { p: 'ถอนโปรแกรมได้ที่ Settings > Apps ของ Windows ตอนถอนจะถามว่าให้ลบการตั้งค่า คีย์ และคำแปลที่เก็บไว้ด้วยไหม' },
+    ],
+  },
+  {
+    id: 'license', title: 'สิทธิ์การใช้งาน',
+    blocks: [
+      { p: 'ลิขสิทธิ์เป็นของ Yomumi ใช้กับไลฟ์ วิดีโอ และคลิปได้เต็มที่ รวมถึงงานที่มีรายได้' },
+      { list: [
+        'รุ่นฟรี: แก้ไขและแจกต่อฟรีได้ โดยแนบสัญญาอนุญาตไปด้วย แต่ห้ามขายโปรแกรมนี้ หรือขายสินค้าและบริการที่เอาโปรแกรมนี้ไปทำเป็นหลัก',
+        'รุ่น PRO: ใช้ได้เต็มที่เช่นกัน แต่ห้ามแจกหรือขายไฟล์โปรแกรมต่อ',
+      ] },
+      { p: 'อ่านสัญญาฉบับเต็มและรายชื่อซอฟต์แวร์ของผู้อื่นที่ใช้ได้ที่ "© 2026 Yomumi" มุมล่างซ้ายของหน้าหลัก' },
     ],
   },
 ];
@@ -180,7 +192,8 @@ const en: ManualSection[] = [
       { problem: 'Subtitles show here but not in OBS', fix: 'Look at the OBS label. If it is not connected, press Connect to OBS again, and check that Subtitle Studio is at the top of Sources in that scene.' },
       { problem: 'I cannot drag it into OBS', fix: 'Close OBS and open it without Run as administrator, or use the button.' },
       { problem: 'Subtitles are slow', fix: 'Under the picture you see the measured time of your latest line. If the translation is slow, try "On this PC". How fast the browser hears you depends on your internet.' },
-      { problem: 'Windows says "Windows protected your PC"', fix: "The installer has no digital signature yet. Press More info, then Run anyway, if you got it from Lumichandesu's store page." },
+      { problem: 'Windows says "Windows protected your PC"', fix: "Windows shows this for programs it does not know yet, and this installer has no digital signature, which needs a paid certificate. It does not mean that a virus was found. If you got the file from Lumichandesu's store page, press More info, then Run anyway." },
+      { problem: 'I want to be sure the installer is the real one', fix: 'Open PowerShell in your download folder and type Get-FileHash followed by the file name. The SHA-256 it prints must match the one on the download page. If it does not, do not open the file.' },
     ],
   },
   {
@@ -194,6 +207,17 @@ const en: ManualSection[] = [
         'The program accepts connections from this PC only and collects no usage statistics',
       ] },
       { p: 'To remove the program, use Settings > Apps in Windows. It asks whether to delete your settings, keys and saved translations too.' },
+    ],
+  },
+  {
+    id: 'license', title: 'What you may do with it',
+    blocks: [
+      { p: 'Yomumi holds the copyright. Use the program for streams, videos and clips as much as you like, also when they earn money.' },
+      { list: [
+        'Free edition: you may change it and pass it on for free, with its licence. You may not sell it, or a product or service that is mainly this program',
+        'PRO edition: the same free use, but you may not pass on or sell the program files',
+      ] },
+      { p: 'The full licence and the list of software by others are under "© 2026 Yomumi" at the bottom left of the main screen.' },
     ],
   },
 ];
@@ -271,7 +295,8 @@ const ja: ManualSection[] = [
       { problem: 'アプリには出るが OBS に出ない', fix: 'OBS のラベルが未接続なら、もう一度「OBS に接続」を押してください。そのシーンのソースで Subtitle Studio が一番上にあるかも確認してください。' },
       { problem: 'OBS へドラッグできない', fix: 'OBS を閉じ、管理者として実行せずに開き直すか、ボタンを使ってください。' },
       { problem: '字幕が遅い', fix: '画面の下に最新の一文の実測時間が出ます。翻訳が遅いときは「この PC で翻訳」をお試しください。ブラウザの聞き取り速度はネット環境によります。' },
-      { problem: '「Windows によって PC が保護されました」と出る', fix: 'インストーラーにはまだデジタル署名がありません。Lumichandesu の販売ページから入手したものなら、「詳細情報」から「実行」を押してください。' },
+      { problem: '「Windows によって PC が保護されました」と出る', fix: 'Windows がまだ知らないソフトに出る表示です。このインストーラーには、有料の証明書が必要なデジタル署名がありません。ウイルスが見つかったという意味ではありません。Lumichandesu の販売ページから入手したものなら、「詳細情報」から「実行」を押してください。' },
+      { problem: 'インストーラーが本物か確かめたい', fix: 'ダウンロードしたフォルダーで PowerShell を開き、Get-FileHash に続けてファイル名を入力します。表示された SHA-256 がダウンロードページのものと同じか確認し、違うときは開かないでください。' },
     ],
   },
   {
@@ -285,6 +310,17 @@ const ja: ManualSection[] = [
         'この PC からの接続だけを受け付け、利用統計は集めません',
       ] },
       { p: '削除は Windows の「設定 > アプリ」から行えます。設定、キー、保存した翻訳も消すかどうかを確認します。' },
+    ],
+  },
+  {
+    id: 'license', title: '利用できる範囲',
+    blocks: [
+      { p: '著作権は Yomumi にあります。配信、動画、切り抜きに自由に使えます。収益化していても問題ありません。' },
+      { list: [
+        '無料版：ライセンスを添えれば改変や無料での再配布ができます。このソフト自体や、主にこのソフトで成り立つ商品やサービスの販売はできません',
+        'PRO 版：同じように自由に使えますが、ファイルの配布や販売はできません',
+      ] },
+      { p: 'ライセンス本文と、使用している他のソフトウェアの一覧は、メイン画面左下の「© 2026 Yomumi」から読めます。' },
     ],
   },
 ];
