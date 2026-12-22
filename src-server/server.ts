@@ -216,15 +216,9 @@ async function bootstrap() {
   stopWithParent();
 
   console.log(`
-  🖤 ======================================================= 🖤
-     VTUBER REAL-TIME OBS AI SUBTITLE STUDIO PRO (SECURED)
-     Simultaneous Support: Thai (TH) ✦ Japanese (JP) ✦ English (EN)
-  🖤 ======================================================= 🖤
-  🚀 Desktop App GUI:    http://127.0.0.1:${activePort}
-  📺 OBS Overlay URL:    http://127.0.0.1:${activePort}/overlay
-  ⚡ WebSocket Endpoint: ws://127.0.0.1:${activePort}/ws
-  ⚙️  Config REST API:    http://127.0.0.1:${activePort}/api/config
-  🖤 ======================================================= 🖤
+  VTuber Subtitle Studio
+  Studio:      http://127.0.0.1:${activePort}
+  OBS overlay: http://127.0.0.1:${activePort}/overlay
   `);
 
   return app;
