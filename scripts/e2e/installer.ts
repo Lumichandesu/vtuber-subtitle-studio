@@ -34,7 +34,7 @@ const check = (ok: unknown, message: string) => { if (!ok) throw new Error(messa
 const until = async (what: string, ok: () => Promise<unknown> | unknown, ms = 20_000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (await Promise.resolve(ok()).catch(() => false)) return;
+    if (await Promise.resolve().then(ok).catch(() => false)) return;
     await Bun.sleep(50);
   }
   throw new Error(`${what}: not within ${ms / 1000} s`);
@@ -108,6 +108,13 @@ await step('closing the window ends the whole program', async () => {
   await Bun.sleep(5500);
   await browser.close();
   await until('processes gone', allGone, 15_000);
+});
+await step('the server does not stay behind when the launcher is killed', async () => {
+  open();
+  await until('server', answers, 60_000);
+  await ps(`Stop-Process -Name VTuber-Subtitle-Studio -Force`);
+  await until('processes gone', allGone, 12_000);
+  await connectBrowser(debugPort).then((b) => b.close(), () => {});
 });
 await step('uninstalls and keeps the settings unless asked', async () => {
   // The uninstaller copies itself away and returns at once; _?= makes it stay and be waited for.
