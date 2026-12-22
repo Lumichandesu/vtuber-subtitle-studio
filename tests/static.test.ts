@@ -61,3 +61,11 @@ describe('static files', () => {
     expect((await fetch(`${base}/assets/nested`)).status).toBe(404);
   });
 });
+
+describe('the launcher', () => {
+  it('knows the title of the studio window it closes', () => {
+    const root = path.resolve(import.meta.dir, '..');
+    const title = /<title>(.*)<\/title>/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf-8'))![1];
+    expect(fs.readFileSync(path.join(root, 'src-native', 'Launcher.cs'), 'utf-8')).toContain(`PageTitle = "${title}"`);
+  });
+});

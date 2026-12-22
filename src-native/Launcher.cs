@@ -23,6 +23,9 @@ namespace VTuberSubtitleStudio
     static class Program
     {
         const string AppName = "VTuber Subtitle Studio";
+        /// The title in index.html. An ordinary browser tab with this page has the browser's name after it, so
+        /// only the program's own window is ever closed.
+        const string PageTitle = "VTuber Subtitle Studio (Made By Lumichandesu)";
         const string SingleName = "Local\\VTuberSubtitleStudio";
 
         static readonly string AppDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -305,7 +308,7 @@ namespace VTuberSubtitleStudio
                 {
                     try
                     {
-                        if (p.MainWindowTitle.StartsWith(AppName) && p.CloseMainWindow()) p.WaitForExit(4000);
+                        if (p.MainWindowTitle == PageTitle && p.CloseMainWindow()) p.WaitForExit(4000);
                     }
                     catch { }
                 }
