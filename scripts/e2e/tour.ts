@@ -229,14 +229,13 @@ try {
       return `${MANUAL[code].length} pages`;
     });
   }
-  await step('about: the owner, the licence and the software by others', async () => {
+  // The notices are made with the program, so scripts/e2e/installer.ts checks those.
+  await step('about: the owner and the licence', async () => {
     await studio!.goto(`${app.base}/?lang=th&guide=0`);
     await click(studio!, `© 2026 Yomumi · ${th.l.about.license}`);
     await studio!.waitFor(`document.querySelector('[role=dialog] pre')?.innerText.includes('Yomumi')`);
     await Bun.sleep(150);
     await shot('about-th');
-    await click(studio!, th.l.about.notices, '[role=dialog]');
-    await studio!.waitFor(`document.querySelector('[role=dialog] pre')?.innerText.includes('Kanit')`);
   });
   await step('other sizes, languages and the dark look', async () => {
     for (const [name, w, h, query] of [['en-1600', 1600, 900, 'lang=en'], ['ja-1600', 1600, 900, 'lang=ja'], ['th-dark', 1600, 900, 'lang=th&theme=dark'], ['th-1366', 1366, 768, 'lang=th'], ['th-1920', 1920, 1080, 'lang=th'], ['th-900', 900, 900, 'lang=th']] as const) {

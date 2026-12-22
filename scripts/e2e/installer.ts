@@ -83,6 +83,12 @@ await step('opens the studio in a window of its own', async () => {
   check(await page.eval(`matchMedia('(display-mode: standalone)').matches || !window.locationbar.visible`), 'it is an ordinary browser tab');
   return `server after ${server} ms, guide on screen after ${total} ms, ${browser.version}, ${version.replace(/\s+/g, ' ')}`;
 });
+await step('the program shows its licence and the software by others', async () => {
+  const text = (name: string) => fetch(`http://127.0.0.1:${port()}/api/${name}`).then((r) => r.text());
+  check((await text('license')) === fs.readFileSync(path.join(installed, 'LICENSE.txt'), 'utf-8') && (await text('license')).includes('Yomumi'), 'licence');
+  const notices = await text('notices');
+  for (const part of ['react', 'Kanit', 'JavaScriptCore']) check(notices.includes(part), `no ${part} in the notices`);
+});
 await step('a second start only brings the first window up', async () => {
   check((await run(exe)) === 0, 'exit code');
   await Bun.sleep(1500);
