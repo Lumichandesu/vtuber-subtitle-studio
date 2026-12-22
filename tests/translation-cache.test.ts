@@ -3,7 +3,8 @@ import { Database } from 'bun:sqlite';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { fetchLog } from './setup';
+import { FAKE_TRANSLATIONS, fetchLog, nextReply } from './setup';
+import { keyStore } from '../src-server/services/keys';
 import { aiTranslator } from '../src-server/services/ai-translator';
 import { TranslationDiskCache, cacheConfigFromEnv } from '../src-server/services/translation-cache';
 import { stateStore } from '../src-server/services/state-store';
@@ -109,45 +110,48 @@ describe('translation disk cache', () => {
 });
 
 describe('translator with the disk cache', () => {
+  const config = { ...stateStore.getLanguage(), aiEngine: 'gemini' as const };
+  const asked = (from: number) => fetchLog.slice(from).map((r) => r.body.generationConfig.responseSchema.required);
+
   test('a phrase translated before a restart is answered without the network', async () => {
+    await keyStore.set('gemini', 'test-key-1234');
     const file = tempFile('translator');
     aiTranslator.useDiskCache(new TranslationDiskCache(file, 1 << 30));
-    const config = { ...stateStore.getLanguage(), aiEngine: 'built-in' as const };
     const text = '再起動のテストです';
-    const first = await aiTranslator.translateSimultaneous(text, 'ja', ['th', 'en'], config);
+    const first = await aiTranslator.translate(text, 'ja', ['th'], config);
     aiTranslator.flushDiskCache();
     // A restart: memory is empty, the file is opened again.
     aiTranslator.clearMemoryCache();
     aiTranslator.useDiskCache(new TranslationDiskCache(file, 1 << 30));
     const before = fetchLog.length;
-    const again = await aiTranslator.translateSimultaneous(text, 'ja', ['th', 'en'], config);
+    const again = await aiTranslator.translate(text, 'ja', ['th'], config);
     expect(fetchLog.length).toBe(before);
     expect(again.translations).toEqual(first.translations);
-    // Adding a language reuses the two already known and asks only for the new one.
+    // Adding a language reuses the one already known and asks only for the new one.
     aiTranslator.clearMemoryCache();
-    const more = await aiTranslator.translateSimultaneous(text, 'ja', ['th', 'en', 'ko'], config);
-    const asked = fetchLog.slice(before).map((r) => new URL(r.url).searchParams.get('tl'));
-    expect(asked.every((tl) => tl === 'ko')).toBe(true);
-    expect(more.translations.th).toBe(first.translations.th);
+    const more = await aiTranslator.translate(text, 'ja', ['th', 'en'], config);
+    expect(asked(before)).toEqual([['en']]);
+    expect(more.translations).toEqual({ th: FAKE_TRANSLATIONS.th, en: FAKE_TRANSLATIONS.en });
     aiTranslator.useDiskCache(null);
   });
 
-  test('an offline stand-in is not kept as the translation', async () => {
+  test('a line the service did not answer is asked again, not kept', async () => {
     const file = tempFile('offline');
     aiTranslator.useDiskCache(new TranslationDiskCache(file, 1 << 30));
-    const config = { ...stateStore.getLanguage(), aiEngine: 'built-in' as const };
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response('down', { status: 503 })) as unknown as typeof fetch;
-    try {
-      await aiTranslator.translateSimultaneous('ありがとうオフライン', 'ja', ['th'], config);
-    } finally {
-      globalThis.fetch = realFetch;
-    }
-    aiTranslator.flushDiskCache();
-    aiTranslator.clearMemoryCache();
+    nextReply.set('generativelanguage.googleapis.com', () => new Response('down', { status: 503 }));
+    await expect(aiTranslator.translate('ありがとうオフラインです', 'ja', ['th'], config)).rejects.toThrow('server');
     const before = fetchLog.length;
-    await aiTranslator.translateSimultaneous('ありがとうオフライン', 'ja', ['th'], config);
+    const again = await aiTranslator.translate('ありがとうオフラインです', 'ja', ['th'], config);
     expect(fetchLog.length).toBeGreaterThan(before);
+    expect(again.translations.th).toBe(FAKE_TRANSLATIONS.th);
     aiTranslator.useDiskCache(null);
+  });
+
+  test('switching to another engine does not serve the first one\'s wording', async () => {
+    await keyStore.set('openai', 'test-key-5678');
+    await aiTranslator.translate('エンジンを替えます', 'ja', ['th'], config);
+    const before = fetchLog.length;
+    await aiTranslator.translate('エンジンを替えます', 'ja', ['th'], { ...config, aiEngine: 'openai' });
+    expect(fetchLog.slice(before).map((c) => c.host)).toEqual(['api.openai.com']);
   });
 });

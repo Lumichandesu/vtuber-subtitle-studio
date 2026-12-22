@@ -1,6 +1,9 @@
 import { Elysia, t } from 'elysia';
 import { stateStore } from '../services/state-store';
 import { aiTranslator } from '../services/ai-translator';
+import { keyStore } from '../services/keys';
+import { addToObs } from '../services/obs';
+import { EngineError, isProviderId } from '../services/engines';
 import { StyleConfigSchema, TranslationConfigSchema, AudioConfigSchema } from '../types/schema';
 
 /**
@@ -25,7 +28,60 @@ export const configRoute = new Elysia({ prefix: '/api' })
     audio: stateStore.getAudio(),
     presets: stateStore.getPresets(),
     glossary: stateStore.getGlossary(),
+    keys: keyStore.status(),
   }))
+
+  // The user's own API keys. A key goes in and is never sent back out, only whether one is saved.
+  .get('/keys', () => ({ keys: keyStore.status(), place: keyStore.place }))
+
+  // Tries a key with one short translation and saves it when it works. With no key in the body it
+  // tries the saved one.
+  .post('/keys/:provider', async ({ params, body, set }) => {
+    const id = params.provider;
+    if (!isProviderId(id)) {
+      set.status = 404;
+      return { success: false, code: 'server' };
+    }
+    const key = body.key?.trim();
+    try {
+      const result = await aiTranslator.testKey(id, key || undefined);
+      if (key) await keyStore.set(id, key);
+      aiTranslator.resetStatus();
+      stateStore.emit('keys_change', keyStore.status());
+      return { success: true, ...result, keys: keyStore.status() };
+    } catch (err) {
+      const code = err instanceof EngineError ? err.code : 'server';
+      // These answers come only to a key the provider knows, so the key itself is right: keep it.
+      const known = code === 'quota' || code === 'rate_limited';
+      if (key && known) {
+        await keyStore.set(id, key);
+        stateStore.emit('keys_change', keyStore.status());
+      }
+      return { success: false, code, saved: Boolean(key && known), keys: keyStore.status() };
+    }
+  }, {
+    body: t.Object({ key: t.Optional(t.String({ maxLength: 500 })) })
+  })
+
+  // Adds the overlay to the scene that is open in OBS. Pressed by the user, never on its own.
+  .post('/obs/connect', async ({ body }) => {
+    const url = `http://127.0.0.1:${stateStore.getActivePort()}/overlay`;
+    return addToObs(url, { password: body.password || undefined });
+  }, {
+    body: t.Object({ password: t.Optional(t.String({ maxLength: 200 })) })
+  })
+
+  .delete('/keys/:provider', async ({ params, set }) => {
+    const id = params.provider;
+    if (!isProviderId(id)) {
+      set.status = 404;
+      return { success: false };
+    }
+    await keyStore.remove(id);
+    aiTranslator.resetStatus();
+    stateStore.emit('keys_change', keyStore.status());
+    return { success: true, keys: keyStore.status() };
+  })
 
   // Style presets
   .get('/presets', () => stateStore.getPresets())

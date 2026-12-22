@@ -17,7 +17,7 @@ describe('static files', () => {
     fs.writeFileSync(path.join(dir, 'ui', 'assets', 'index-abc123.js'), 'console.log("studio")');
     proc = Bun.spawn(['bun', path.resolve(import.meta.dir, '../src-server/server.ts')], {
       cwd: dir,
-      env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json') },
+      env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json'), VSS_KEY_FILE: path.join(dir, 'vtuber_keys.json') },
       stdout: 'ignore',
       stderr: 'ignore',
     });

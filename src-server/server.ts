@@ -7,6 +7,7 @@ import { allowedCorsOrigins, rejectForeignRequest } from './config/local-origin'
 import { isSafePath } from './config/safe-path';
 import { stateStore } from './services/state-store';
 import { aiTranslator } from './services/ai-translator';
+import { keyStore } from './services/keys';
 import { configRoute } from './routes/config.route';
 import { websocketRoute } from './routes/websocket.route';
 
@@ -46,8 +47,20 @@ function fileResponse(filePath: string, contentType: string, cacheControl = 'no-
   });
 }
 
+/** Reads the saved API keys, and moves any that an older version kept in the settings file. */
+async function loadKeys() {
+  const legacy = stateStore.getLegacyKeys();
+  try {
+    await keyStore.load(legacy);
+    // Saving the settings now leaves the old keys out of the file.
+    if (legacy.gemini || legacy.openai) stateStore.saveNow();
+  } catch (err) {
+    console.warn('[Keys] Could not read the saved API keys:', (err as Error).message);
+  }
+}
+
 async function bootstrap() {
-  const activePort = await getAvailablePort(ENV.PORT);
+  const [activePort] = await Promise.all([getAvailablePort(ENV.PORT, 50, stateStore.getLastPort()), loadKeys()]);
   stateStore.setActivePort(activePort);
 
   const cwd = process.cwd();
@@ -171,6 +184,8 @@ async function bootstrap() {
   });
   // Network warm-up waits until the app answers, so it never slows the start.
   setTimeout(() => aiTranslator.warmUp(), 0);
+  process.on('exit', () => stateStore.saveIfPending());
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));
 
   console.log(`
   🖤 ======================================================= 🖤

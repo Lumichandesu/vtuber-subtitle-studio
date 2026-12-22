@@ -3,7 +3,7 @@ import type { StyleConfig, StylePreset } from '../../src-server/types/schema';
 import { useLocalFonts } from '../hooks/useLocalFonts';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
-import { PanelHeader } from './ui';
+import { LAYOUT_TEXT } from '../i18n/layout';
 
 interface AnimeFontCustomizerProps {
   style: StyleConfig;
@@ -98,9 +98,7 @@ export const AnimeFontCustomizer: React.FC<AnimeFontCustomizerProps> = ({
   ];
 
   return (
-    <section className="panel space-y-4" aria-labelledby="style-title">
-      <PanelHeader id="style-title" step="3" tone="sand" title={t.step2Title} desc={t.step2Desc} />
-
+    <div className="space-y-4">
       {/* Presets */}
       <div className="space-y-1.5" role="group" aria-labelledby="preset-label">
         <span id="preset-label" className="field-label block">{t.presetsLabel}</span>
@@ -158,8 +156,8 @@ export const AnimeFontCustomizer: React.FC<AnimeFontCustomizerProps> = ({
       <div className="box space-y-3">
         <span className="box-title">{t.sizeGroupLabel}</span>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3">
-          <Slider id="s-main" label={t.mainFontSize} value={style.fontSize} min={20} max={60} display={`${style.fontSize}px`} onChange={(v) => onChangeStyle({ fontSize: v })} />
-          <Slider id="s-trans" label={t.transFontSize} value={style.translationFontSize} min={16} max={50} display={`${style.translationFontSize}px`} onChange={(v) => onChangeStyle({ translationFontSize: v })} />
+          <Slider id="s-main" label={t.mainFontSize} value={style.fontSize} min={20} max={96} display={`${style.fontSize}px`} onChange={(v) => onChangeStyle({ fontSize: v })} />
+          <Slider id="s-trans" label={t.transFontSize} value={style.translationFontSize} min={16} max={80} display={`${style.translationFontSize}px`} onChange={(v) => onChangeStyle({ translationFontSize: v })} />
           <Slider id="s-stroke" label={t.strokeWidth} value={style.outlineWidth} min={0} max={8} display={`${style.outlineWidth}px`} onChange={(v) => onChangeStyle({ outlineWidth: v })} />
           <Slider id="s-glow" label={t.glowBlur} value={style.glowBlur} min={0} max={30} display={`${style.glowBlur}px`} onChange={(v) => onChangeStyle({ glowBlur: v })} />
         </div>
@@ -207,8 +205,17 @@ export const AnimeFontCustomizer: React.FC<AnimeFontCustomizerProps> = ({
             />
             <span>{t.showRomaji}</span>
           </label>
+          <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
+            <input
+              type="checkbox"
+              className="check"
+              checked={style.prefixStyle !== 'none'}
+              onChange={(e) => onChangeStyle({ prefixStyle: e.target.checked ? 'code' : 'none' })}
+            />
+            <span>{LAYOUT_TEXT[uiLang].langBadge}</span>
+          </label>
         </div>
       </div>
-    </section>
+    </div>
   );
 };

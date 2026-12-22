@@ -20,6 +20,8 @@ dist-free/
 .env.local
 active_port.txt
 vtuber_config.json
+vtuber_config.json.tmp
+vtuber_keys.json
 vtuber_translation_cache.sqlite*
 *.pid
 

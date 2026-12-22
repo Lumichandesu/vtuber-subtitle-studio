@@ -1,401 +1,340 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { BookOpen, Crown, ExternalLink, FileDown, KeyRound, Languages, AudioLines, Heart, Sparkles, Wand } from 'lucide-react';
 import { useServerSync } from './hooks/useServerSync';
-import { useAudioRecorder, type SttMode } from './hooks/useAudioRecorder';
-import { MinimalAnimeHeader } from './components/MinimalAnimeHeader';
-import { MicTestStudio } from './components/MicTestStudio';
-import { LanguageMatrix } from './components/LanguageMatrix';
+import { useSpeech } from './hooks/useSpeech';
+import { useLocalTranslator } from './hooks/useLocalTranslator';
+import { localTranslator } from './lib/localTranslator';
+import { Header, type StatusItem } from './components/Header';
+import { StagePanel } from './components/StagePanel';
+import { LanguagePicker } from './components/LanguagePicker';
+import { EnginePanel } from './components/EnginePanel';
 import { AnimeFontCustomizer } from './components/AnimeFontCustomizer';
-import { LiveResultBox } from './components/LiveResultBox';
+import { MicSettings } from './components/MicSettings';
 import { SoundboardHotkeys } from './components/SoundboardHotkeys';
 import { SubtitleHistoryPanel } from './components/SubtitleHistoryPanel';
-// Dialogs opened from a button are loaded the first time they open, not with the first screen.
-const ObsDeployModal = lazy(() => import('./components/ObsDeployModal').then((m) => ({ default: m.ObsDeployModal })));
-const GlossaryModal = lazy(() => import('./components/GlossaryModal').then((m) => ({ default: m.GlossaryModal })));
+import { Modal } from './components/Modal';
+import { ProChip } from './components/ui';
+import type { TranslationConfig } from '../src-server/types/schema';
 import type { UILang } from './i18n/translations';
 import { UI_TRANSLATIONS } from './i18n/translations';
-import { Heart, Crown, Sparkles, ExternalLink, X, Languages, AudioLines, FileDown, BookOpen } from 'lucide-react';
+import { LAYOUT_TEXT } from './i18n/layout';
+// Dialogs are loaded the first time they open, not with the first screen.
+const ObsConnect = lazy(() => import('./components/ObsConnect').then((m) => ({ default: m.ObsConnect })));
+const GlossaryModal = lazy(() => import('./components/GlossaryModal').then((m) => ({ default: m.GlossaryModal })));
+const GuideModal = lazy(() => import('./components/GuideModal').then((m) => ({ default: m.GuideModal })));
+const ManualModal = lazy(() => import('./components/ManualModal').then((m) => ({ default: m.ManualModal })));
 
 export type AppEdition = 'pro' | 'free';
 
 export const GUMROAD_URL = 'https://lumichandesu.gumroad.com/l/VTuber-Subtitle-Studio';
 
+const EDITION: AppEdition = import.meta.env.VITE_APP_EDITION === 'free' ? 'free' : 'pro';
+const VAD_THRESHOLD = 0.01;
+const GUIDE_KEY = 'vtuber_guide_done';
+const STUDIO_MIC_KEY = 'vtuber_studio_mic';
+
 const isUILang = (v: unknown): v is UILang => v === 'th' || v === 'ja' || v === 'en';
-const HTML_LANG: Record<UILang, string> = { th: 'th', ja: 'ja', en: 'en' };
+
+/** The saved choice, or the language Windows is in. */
+function firstUILang(): UILang {
+  // ?theme=, ?lang= and ?guide= let the launcher (or a screenshot run) pick a start state.
+  const asked = new URLSearchParams(window.location.search).get('lang') ?? localStorage.getItem('vtuber_ui_lang');
+  if (isUILang(asked)) return asked;
+  const system = navigator.language.slice(0, 2);
+  return isUILang(system) ? system : 'en';
+}
+
+function firstTheme(): 'dark' | 'light' {
+  const asked = new URLSearchParams(window.location.search).get('theme') ?? localStorage.getItem('vtuber_theme');
+  return asked === 'dark' ? 'dark' : 'light';
+}
+
+type Tab = 'language' | 'look' | 'mic';
+type Dialog = 'obs' | 'glossary' | 'guide' | 'manual' | 'pro' | null;
 
 export const App: React.FC = () => {
-  const [theme, setTheme] = useState<'dark' | 'light'>('light');
-  const [uiLang, setUiLang] = useState<UILang>('th');
-  const defaultEdition: AppEdition = (import.meta.env.VITE_APP_EDITION as AppEdition) || 'pro';
-  const [edition, setEdition] = useState<AppEdition>(defaultEdition);
-  const [sttMode, setSttMode] = useState<SttMode>(defaultEdition === 'free' ? 'speed' : 'quality');
-  const [studioMicMode, setStudioMicMode] = useState(defaultEdition === 'pro');
-  const [isDeployModalOpen, setIsDeployModalOpen] = useState(false);
-  const [isGlossaryOpen, setIsGlossaryOpen] = useState(false);
-  const [isProModalOpen, setIsProModalOpen] = useState(false);
-  const hasAutoStartedRef = useRef(false);
+  const edition = EDITION;
+  const [theme, setTheme] = useState(firstTheme);
+  const [uiLang, setUiLang] = useState<UILang>(firstUILang);
+  const [studioMic, setStudioMic] = useState(() => localStorage.getItem(STUDIO_MIC_KEY) === '1');
+  const [tab, setTab] = useState<Tab>('language');
+  const [dialog, setDialog] = useState<Dialog>(() => {
+    const asked = new URLSearchParams(window.location.search).get('guide');
+    if (asked === '0') return null;
+    return asked === '1' || localStorage.getItem(GUIDE_KEY) !== '1' ? 'guide' : null;
+  });
+  const settings = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    // ?theme= and ?lang= let the launcher (or a screenshot run) pick a start state.
-    const params = new URLSearchParams(window.location.search);
-    const qsTheme = params.get('theme');
-    const savedTheme = (qsTheme === 'dark' || qsTheme === 'light' ? qsTheme : localStorage.getItem('vtuber_theme')) as 'dark' | 'light' | null;
-    const nextTheme = savedTheme === 'dark' ? 'dark' : 'light';
-    setTheme(nextTheme);
-    document.documentElement.className = nextTheme;
-
-    const qsLang = params.get('lang');
-    const savedLang = isUILang(qsLang) ? qsLang : localStorage.getItem('vtuber_ui_lang');
-    if (isUILang(savedLang)) {
-      setUiLang(savedLang);
-    }
-  }, []);
-
+    document.documentElement.className = theme;
+  }, [theme]);
   useEffect(() => {
-    document.documentElement.lang = HTML_LANG[uiLang];
+    document.documentElement.lang = uiLang;
   }, [uiLang]);
 
-  const handleToggleTheme = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-    localStorage.setItem('vtuber_theme', nextTheme);
-    document.documentElement.className = nextTheme;
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    localStorage.setItem('vtuber_theme', next);
   };
-
-  const handleChangeUILang = (lang: UILang) => {
+  const changeUILang = (lang: UILang) => {
     setUiLang(lang);
     localStorage.setItem('vtuber_ui_lang', lang);
   };
 
-  const handleToggleEdition = (newEdition: AppEdition) => {
-    setEdition(newEdition);
-  };
+  const server = useServerSync();
+  const { language, sendTranscript, updateLanguage } = server;
 
-  const {
-    isConnected,
-    activePort,
-    style,
-    language,
-    presets,
-    glossary,
-    latestSubtitle,
-    subtitleHistory,
-    telemetry,
-    liveLatencyMs,
-    updateStyle,
-    applyPreset,
-    updateLanguage,
-    updateGlossary,
-    sendTranscriptChunk,
-    sendTestSubtitle,
-    clearSubtitles,
-    exportSRT,
-    exportVTT,
-  } = useServerSync();
-
-  const {
-    isRecording,
-    devices,
-    selectedDeviceId,
-    setSelectedDeviceId,
-    levelStore,
-    startRecording,
-    stopRecording,
-    refreshDevices,
-  } = useAudioRecorder({
+  const speech = useSpeech({
     sourceLang: language.sourceLang,
-    sttMode: edition === 'free' ? 'speed' : sttMode,
-    studioMicMode: edition === 'pro' ? studioMicMode : false,
-    vadThreshold: 0.010,
-    onTranscript: (text, isFinal, clientTime) => {
-      sendTranscriptChunk(text, isFinal, undefined, clientTime);
-    },
+    sttMode: language.sttMode,
+    studioMicMode: edition === 'pro' && studioMic,
+    vadThreshold: VAD_THRESHOLD,
+    onLine: (line, clientTime) => sendTranscript(line.text, line.isFinal, { id: line.id, seq: line.seq, clientTime }),
   });
+  const { start, stop } = speech;
 
-  useEffect(() => {
-    if (!hasAutoStartedRef.current) {
-      hasAutoStartedRef.current = true;
-      const timer = setTimeout(() => {
-        startRecording();
-      }, 400);
-      return () => clearTimeout(timer);
-    }
-  }, [startRecording]);
+  const t = UI_TRANSLATIONS[uiLang];
+  const l = LAYOUT_TEXT[uiLang];
+  const closeDialog = useCallback(() => setDialog(null), []);
+  const openPro = useCallback(() => setDialog('pro'), []);
 
-  const handleStopMic = () => {
-    stopRecording();
-    clearSubtitles();
+  const closeGuide = () => {
+    localStorage.setItem(GUIDE_KEY, '1');
+    setDialog(null);
   };
 
-  const handleLanguageChange = (newLang: any) => {
-    if (edition === 'free') {
-      if (newLang.aiEngine && newLang.aiEngine !== 'built-in') {
-        setIsProModalOpen(true);
-        return;
-      }
-      if (newLang.targetLangs && newLang.targetLangs.length > 1) {
-        setIsProModalOpen(true);
-        updateLanguage({ ...newLang, targetLangs: [newLang.targetLangs[newLang.targetLangs.length - 1]] });
-        return;
-      }
-    }
-    updateLanguage(newLang);
+  // The mic comes on by itself only once it was allowed before, so nobody meets a permission box unasked.
+  const triedAutoStart = useRef(false);
+  useEffect(() => {
+    if (!server.loaded || triedAutoStart.current) return;
+    triedAutoStart.current = true;
+    if (dialog === 'guide') return;
+    navigator.permissions
+      ?.query({ name: 'microphone' as PermissionName })
+      .then((p) => { if (p.state === 'granted') void start(); })
+      .catch(() => {});
+  }, [server.loaded, dialog, start]);
+
+  const startMic = useCallback(() => {
+    void start();
+    // A click is the only moment a browser lets the page fetch its translator.
+    if (language.aiEngine === 'built-in') void localTranslator.prepare();
+  }, [start, language.aiEngine]);
+
+  const stopMic = () => {
+    stop();
+    server.hideSubtitles();
   };
 
-  const showProModal = isProModalOpen && edition === 'free';
-  useEffect(() => {
-    if (!showProModal) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsProModalOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [showProModal]);
+  const changeLanguage = (change: Partial<TranslationConfig>) => {
+    if (edition === 'free' && ((change.aiEngine && change.aiEngine !== 'built-in') || (change.targetLangs && change.targetLangs.length > 1))) {
+      openPro();
+      return;
+    }
+    updateLanguage(change);
+  };
 
-  const t = UI_TRANSLATIONS[uiLang] || UI_TRANSLATIONS.th;
+  const sendTest = useCallback(() => {
+    const said = language.sourceLang === 'auto' ? 'en' : language.sourceLang;
+    sendTranscript(l.testLine[said], true, { id: `test_${Date.now()}`, translations: l.testLine });
+  }, [language.sourceLang, sendTranscript, l]);
+
+  const openSettings = (which: Tab) => {
+    setTab(which);
+    settings.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  const local = useLocalTranslator();
+  const usesLocal = edition === 'free' || language.aiEngine === 'built-in';
+  const hasKey = usesLocal || server.keys[language.aiEngine as Exclude<TranslationConfig['aiEngine'], 'built-in'>]?.set;
+  const micStatus: StatusItem = {
+    light: speech.problem ? 'warn' : speech.isRecording ? 'ok' : 'idle',
+    text: speech.problem ? l.status.micProblem : speech.isRecording ? l.status.micOn : l.status.micOff,
+    onOpen: () => openSettings('mic'),
+  };
+  const translatorReady = usesLocal ? local.state === 'ready' : hasKey;
+  const translatorStatus: StatusItem = {
+    light: !translatorReady || !server.engine.ok ? 'warn' : 'ok',
+    text: !translatorReady ? l.status.translateSetup : server.engine.ok ? l.status.translateReady : l.status.translateProblem,
+    onOpen: () => openSettings('language'),
+  };
+  const obsStatus: StatusItem = {
+    light: server.overlay.obs > 0 ? 'ok' : 'idle',
+    text: server.overlay.obs > 0 ? l.status.obsOn : l.status.obsOff,
+    onOpen: () => setDialog('obs'),
+  };
+
+  const exportFile = (kind: 'srt' | 'vtt') => {
+    if (edition === 'free') return openPro();
+    window.location.href = `/api/export/${kind}`;
+  };
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'language', label: l.tabs.language },
+    { id: 'look', label: l.tabs.look },
+    { id: 'mic', label: l.tabs.mic },
+  ];
 
   const proFeatures = [
     { icon: Languages, tone: 'bg-yblue', title: t.proFeature1Title, desc: t.proFeature1Desc },
-    { icon: AudioLines, tone: 'bg-ypink', title: t.proFeature2Title, desc: t.proFeature2Desc },
+    { icon: KeyRound, tone: 'bg-ypink', title: t.proFeature5Title, desc: t.proFeature5Desc },
     { icon: FileDown, tone: 'bg-ysand', title: t.proFeature3Title, desc: t.proFeature3Desc },
     { icon: BookOpen, tone: 'bg-ymint', title: t.proFeature4Title, desc: t.proFeature4Desc },
+    { icon: AudioLines, tone: 'bg-yblue', title: t.proFeature2Title, desc: t.proFeature2Desc },
   ];
 
   return (
     <div className="min-h-screen bg-paper text-ink flex flex-col font-sans">
-      <MinimalAnimeHeader
-        isConnected={isConnected}
-        activePort={activePort}
-        liveLatencyMs={liveLatencyMs}
-        telemetry={telemetry}
+      <Header
+        mic={micStatus}
+        translator={translatorStatus}
+        obs={obsStatus}
         uiLang={uiLang}
         edition={edition}
-        onToggleEdition={handleToggleEdition}
-        onChangeUILang={handleChangeUILang}
         theme={theme}
-        onToggleTheme={handleToggleTheme}
-        onOpenDeploy={() => setIsDeployModalOpen(true)}
-        onTestSubtitle={() => sendTestSubtitle()}
-        onOpenProModal={() => setIsProModalOpen(true)}
+        onChangeUILang={changeUILang}
+        onToggleTheme={toggleTheme}
+        onOpenObs={() => setDialog('obs')}
+        onOpenManual={() => setDialog('manual')}
+        onOpenProModal={openPro}
       />
 
-      {/* Free edition notice (never shown in PRO) */}
-      {edition === 'free' && (
-        <div className="border-b border-line bg-ysand-soft">
-          <div className="max-w-[1880px] mx-auto px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm text-ink min-w-0">
-              <span className="chip chip-free">{t.freeEditionLabel}</span>
-              <span className="truncate">{t.freeEditionBanner}</span>
-            </div>
-            <button type="button" onClick={() => setIsProModalOpen(true)} className="btn btn-secondary btn-sm">
-              <Crown className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t.viewProGumroad}</span>
-            </button>
-          </div>
-        </div>
+      {!server.isConnected && server.loaded && (
+        <p className="bg-ysand-soft border-b border-line text-sm text-ink text-center py-1.5" role="status">{l.status.server}</p>
       )}
 
-      {/* Workspace: 2 columns on laptops, 3 columns on 1080p and wider */}
-      <div className="flex-1 w-full max-w-[1880px] mx-auto px-4 lg:px-6 pt-5 pb-20">
-        <main className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7 2xl:contents space-y-5 2xl:space-y-0">
-            <div className="2xl:col-span-4 space-y-5">
-              <MicTestStudio
-                isRecording={isRecording}
-                devices={devices}
-                selectedDeviceId={selectedDeviceId}
-                onSelectDevice={setSelectedDeviceId}
-                levelStore={levelStore}
-                vadThreshold={0.010}
-                liveLatencyMs={liveLatencyMs}
+      <main className="flex-1 w-full max-w-[1760px] mx-auto px-4 lg:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-7 space-y-5 min-w-0">
+          <StagePanel
+            language={language}
+            latest={server.latestSubtitle}
+            latency={server.latency}
+            isRecording={speech.isRecording}
+            problem={speech.problem}
+            levelStore={speech.levelStore}
+            vadThreshold={VAD_THRESHOLD}
+            uiLang={uiLang}
+            onStart={startMic}
+            onStop={stopMic}
+            onHide={server.hideSubtitles}
+            onSend={(text) => sendTranscript(text, true)}
+          />
+          <SoundboardHotkeys
+            uiLang={uiLang}
+            edition={edition}
+            sourceLang={language.sourceLang}
+            onTriggerPhrase={(text, translations) => (edition === 'free' ? openPro() : sendTranscript(text, true, { id: `phrase_${Date.now()}`, translations }))}
+          />
+          <SubtitleHistoryPanel
+            history={server.subtitleHistory}
+            uiLang={uiLang}
+            edition={edition}
+            onClear={server.clearHistory}
+            onExportSRT={() => exportFile('srt')}
+            onExportVTT={() => exportFile('vtt')}
+          />
+        </div>
+
+        <section ref={settings} className="lg:col-span-5 panel !p-0 min-w-0" aria-label={l.settingsLabel}>
+          <div className="flex border-b border-line px-2" role="tablist" aria-label={l.settingsLabel}>
+            {tabs.map((x) => (
+              <button key={x.id} type="button" role="tab" id={`tab-${x.id}`} aria-selected={tab === x.id} aria-controls="settings-panel" onClick={() => setTab(x.id)} className="tab">
+                {x.label}
+              </button>
+            ))}
+          </div>
+          <div className="p-5" role="tabpanel" id="settings-panel" aria-labelledby={`tab-${tab}`}>
+            {tab === 'language' && (
+              <div className="space-y-5">
+                <LanguagePicker language={language} uiLang={uiLang} edition={edition} onChange={changeLanguage} />
+                <EnginePanel language={language} keys={server.keys} engine={server.engine} uiLang={uiLang} edition={edition} onChangeLanguage={changeLanguage} onOpenProModal={openPro} />
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-line">
+                  <p className="text-sm text-muted flex-1 min-w-[14rem]">{t.glossaryModalDesc}</p>
+                  <button type="button" onClick={() => setDialog(edition === 'free' ? 'pro' : 'glossary')} className="btn btn-secondary">
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                    <span>{t.slangDictBtn}</span>
+                    {edition === 'free' && <ProChip />}
+                  </button>
+                </div>
+              </div>
+            )}
+            {tab === 'look' && (
+              <AnimeFontCustomizer style={server.style} presets={server.presets} uiLang={uiLang} onChangeStyle={server.updateStyle} onApplyPreset={server.applyPreset} />
+            )}
+            {tab === 'mic' && (
+              <MicSettings
+                devices={speech.devices}
+                selected={speech.selectedDeviceId}
                 uiLang={uiLang}
+                onSelect={speech.selectDevice}
+                onRefresh={speech.refreshDevices}
                 edition={edition}
-                sttMode={edition === 'free' ? 'speed' : sttMode}
-                studioMicMode={edition === 'pro' ? studioMicMode : false}
-                onChangeSttMode={(m) => {
-                  if (edition === 'free' && m === 'quality') {
-                    setIsProModalOpen(true);
-                    return;
-                  }
-                  setSttMode(m);
+                sttMode={language.sttMode}
+                studioMicMode={studioMic}
+                onChangeSttMode={(sttMode) => updateLanguage({ sttMode })}
+                onChangeStudioMic={(on) => {
+                  setStudioMic(on);
+                  localStorage.setItem(STUDIO_MIC_KEY, on ? '1' : '0');
                 }}
-                onChangeStudioMicMode={(val) => {
-                  if (edition === 'free' && val) {
-                    setIsProModalOpen(true);
-                    return;
-                  }
-                  setStudioMicMode(val);
-                }}
-                onChangeVadThreshold={() => {}}
-                onStart={startRecording}
-                onStop={handleStopMic}
-                onRefreshDevices={refreshDevices}
-                onOpenProModal={() => setIsProModalOpen(true)}
-                latestSubtitle={latestSubtitle}
-                sourceLang={language.sourceLang}
+                onOpenProModal={openPro}
               />
-
-              <LanguageMatrix
-                language={language}
-                uiLang={uiLang}
-                edition={edition}
-                onChangeLanguage={handleLanguageChange}
-                onOpenGlossary={() => {
-                  if (edition === 'free') {
-                    setIsProModalOpen(true);
-                    return;
-                  }
-                  setIsGlossaryOpen(true);
-                }}
-                onOpenProModal={() => setIsProModalOpen(true)}
-              />
-            </div>
-
-            <div className="2xl:col-span-4">
-              <AnimeFontCustomizer
-                style={style}
-                presets={presets}
-                uiLang={uiLang}
-                onChangeStyle={updateStyle}
-                onApplyPreset={applyPreset}
-              />
-            </div>
+            )}
           </div>
+        </section>
+      </main>
 
-          <div className="lg:col-span-5 2xl:col-span-4 space-y-5">
-            <LiveResultBox
-              style={style}
-              latestSubtitle={latestSubtitle}
-              uiLang={uiLang}
-              onSendManualText={(text) => sendTranscriptChunk(text, true)}
-              onClear={clearSubtitles}
-            />
-
-            <SoundboardHotkeys
-              uiLang={uiLang}
-              edition={edition}
-              onTriggerPhrase={(text) => {
-                if (edition === 'free') {
-                  setIsProModalOpen(true);
-                  return;
-                }
-                sendTranscriptChunk(text, true, `soundboard_${Date.now()}`);
-              }}
-            />
-
-            <SubtitleHistoryPanel
-              history={subtitleHistory}
-              uiLang={uiLang}
-              edition={edition}
-              onClear={clearSubtitles}
-              onExportSRT={() => {
-                if (edition === 'free') {
-                  setIsProModalOpen(true);
-                  return;
-                }
-                exportSRT();
-              }}
-              onExportVTT={() => {
-                if (edition === 'free') {
-                  setIsProModalOpen(true);
-                  return;
-                }
-                exportVTT();
-              }}
-            />
-          </div>
-        </main>
-      </div>
-
-      {/* Status bar */}
-      <footer className="fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-line">
-        <div className="max-w-[1880px] mx-auto px-4 lg:px-6 h-10 flex items-center justify-between gap-4 text-xs text-muted">
-          <div className="flex items-center gap-4 min-w-0 tabular-nums">
-            <span className="flex items-center gap-1.5 text-ink font-medium" role="status">
-              <span className={`dot ${isConnected ? 'bg-[#3FA673]' : 'bg-ysand'}`} aria-hidden="true" />
-              {isConnected ? t.sidecarActive : t.connecting}
-            </span>
-            <span className="hidden md:inline">
-              {t.editionLabel}: <b className="text-ink font-semibold">{edition === 'pro' ? t.proEditionLabel : t.freeEditionLabel}</b>
-            </span>
-            <span className="hidden md:inline">
-              {t.latency}: <b className="text-ink font-semibold">{liveLatencyMs} ms</b>
-            </span>
-            <span className="hidden lg:inline">
-              CPU: <b className="text-ink font-semibold">{telemetry.cpuPercent || 15}%</b>
-            </span>
-            <span className="hidden lg:inline">
-              {t.ramUsage}: <b className="text-ink font-semibold">{telemetry.memoryMB || 128} MB</b>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-4 min-w-0">
-            <span className="hidden sm:flex items-center gap-1 text-ink">
-              <Heart className="w-3 h-3 fill-[#F8B7CC] text-[#D97C9C]" aria-hidden="true" />
-              <span>Made by Lumichandesu</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsDeployModalOpen(true)}
-              className="font-mono text-ink hover:underline underline-offset-2 truncate"
-              title={t.step4Btn}
-            >
-              127.0.0.1:{activePort}/overlay
-            </button>
-          </div>
+      <footer className="border-t border-line">
+        <div className="max-w-[1760px] mx-auto px-4 lg:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+          <span className="flex items-center gap-1.5">
+            <Heart className="w-3 h-3 fill-[#F8B7CC] text-[#D97C9C]" aria-hidden="true" />
+            Made by Lumichandesu
+            <span className="tabular-nums">· v{__APP_VERSION__}</span>
+          </span>
+          <button type="button" onClick={() => setDialog('guide')} className="btn btn-ghost btn-sm">
+            <Wand className="w-3.5 h-3.5" aria-hidden="true" />
+            {l.guideAgain}
+          </button>
         </div>
       </footer>
 
       <Suspense fallback={null}>
-        {isDeployModalOpen && (
-          <ObsDeployModal
-            isOpen
-            activePort={activePort}
-            uiLang={uiLang}
-            onClose={() => setIsDeployModalOpen(false)}
-          />
+        {dialog === 'obs' && (
+          <Modal title={l.obs.title} desc={l.obs.desc} closeLabel={t.closeBtn} onClose={closeDialog}>
+            <ObsConnect activePort={server.activePort} overlay={server.overlay} uiLang={uiLang} onTest={sendTest} />
+          </Modal>
         )}
-        {isGlossaryOpen && (
-          <GlossaryModal
-            isOpen
-            glossary={glossary}
+        {dialog === 'glossary' && <GlossaryModal isOpen glossary={server.glossary} uiLang={uiLang} onClose={closeDialog} onUpdateGlossary={server.updateGlossary} />}
+        {dialog === 'manual' && <ManualModal uiLang={uiLang} edition={edition} onClose={closeDialog} />}
+        {dialog === 'guide' && server.loaded && (
+          <GuideModal
+            language={language}
+            latest={server.latestSubtitle}
+            overlay={server.overlay}
+            activePort={server.activePort}
             uiLang={uiLang}
-            onClose={() => setIsGlossaryOpen(false)}
-            onUpdateGlossary={updateGlossary}
+            edition={edition}
+            isRecording={speech.isRecording}
+            problem={speech.problem}
+            devices={speech.devices}
+            selectedDevice={speech.selectedDeviceId}
+            levelStore={speech.levelStore}
+            vadThreshold={VAD_THRESHOLD}
+            onSelectDevice={speech.selectDevice}
+            onRefreshDevices={speech.refreshDevices}
+            onChangeLanguage={changeLanguage}
+            onStart={startMic}
+            onTest={sendTest}
+            onClose={closeGuide}
           />
         )}
       </Suspense>
 
-      {/* PRO features and Gumroad link (only reachable in the FREE edition) */}
-      {showProModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim)] animate-fadeIn"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsProModalOpen(false);
-          }}
-        >
-          <div role="dialog" aria-modal="true" aria-labelledby="pro-modal-title" className="modal-card max-w-lg w-full p-6 space-y-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="step-badge step-sand">
-                  <Crown className="w-4 h-4" aria-hidden="true" />
-                </div>
-                <div>
-                  <h2 id="pro-modal-title" className="panel-title">{t.proModalTitle}</h2>
-                  <p className="panel-desc">{t.proModalSubtitle}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setIsProModalOpen(false)}
-                className="btn btn-ghost btn-icon"
-                aria-label={t.closeBtn}
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <ul className="space-y-2">
+      {/* PRO features and the Gumroad link (only reachable in the FREE edition) */}
+      {dialog === 'pro' && edition === 'free' && (
+        <Modal title={t.proModalTitle} desc={t.proModalSubtitle} icon={<Crown className="w-4 h-4" />} tone="step-sand" closeLabel={t.closeBtn} onClose={closeDialog}>
+          <div className="space-y-5">
+            <ul className="space-y-3">
               {proFeatures.map(({ icon: Icon, tone, title, desc }) => (
                 <li key={title} className="flex items-start gap-3">
                   <span className={`mt-0.5 w-8 h-8 rounded-xl border border-[#231F20] flex items-center justify-center text-[#231F20] shrink-0 ${tone}`}>
@@ -408,19 +347,13 @@ export const App: React.FC = () => {
                 </li>
               ))}
             </ul>
-
-            <a
-              href={GUMROAD_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-primary w-full min-h-[44px] text-sm"
-            >
+            <a href={GUMROAD_URL} target="_blank" rel="noreferrer" className="btn btn-primary btn-lg w-full">
               <Sparkles className="w-4 h-4" aria-hidden="true" />
               <span>{t.buyOnGumroad}</span>
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

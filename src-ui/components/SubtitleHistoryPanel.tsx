@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { History, Download, Eraser, Copy, Check } from 'lucide-react';
+import { History, Download, Trash2, Copy, Check } from 'lucide-react';
 import type { SubtitlePayload } from '../../src-server/types/schema';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
+import { LAYOUT_TEXT } from '../i18n/layout';
 import type { AppEdition } from '../App';
 import { ProChip } from './ui';
 
@@ -24,10 +25,23 @@ export const SubtitleHistoryPanel: React.FC<SubtitleHistoryPanelProps> = ({
   onExportVTT,
 }) => {
   const t = UI_TRANSLATIONS[uiLang];
+  const l = LAYOUT_TEXT[uiLang];
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+
+  // A whole stream's lines go with this button, so it takes two presses.
+  const handleClear = () => {
+    if (!sure) {
+      setSure(true);
+      setTimeout(() => setSure(false), 3000);
+      return;
+    }
+    setSure(false);
+    onClear();
+  };
 
   const handleCopyLine = (sub: SubtitlePayload) => {
-    const text = `${sub.rawText}\n` + Object.entries(sub.translations || {}).map(([l, tr]) => `[${l}] ${tr}`).join('\n');
+    const text = `${sub.rawText}\n` + Object.entries(sub.translations || {}).map(([lang, tr]) => `[${lang}] ${tr}`).join('\n');
     navigator.clipboard.writeText(text);
     setCopiedId(sub.id);
     setTimeout(() => setCopiedId(null), 2000);
@@ -54,13 +68,14 @@ export const SubtitleHistoryPanel: React.FC<SubtitleHistoryPanelProps> = ({
             <span>.VTT</span>
           </button>
           {edition === 'free' && <ProChip />}
-          <button type="button" onClick={onClear} className="btn btn-ghost btn-sm btn-icon !min-w-[30px]" title={t.clearBtn} aria-label={t.clearBtn}>
-            <Eraser className="w-3.5 h-3.5" aria-hidden="true" />
+          <button type="button" onClick={handleClear} disabled={history.length === 0} className={`btn btn-sm ${sure ? 'btn-stop' : 'btn-ghost btn-icon !min-w-[30px]'}`} title={l.historyClear} aria-label={sure ? undefined : l.historyClear}>
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            {sure && <span>{l.historyClearSure}</span>}
           </button>
         </div>
       </div>
 
-      <div className="max-h-[180px] overflow-y-auto space-y-1.5 pr-1">
+      <div className="max-h-[260px] overflow-y-auto space-y-1.5 pr-1">
         {history.length === 0 ? (
           <p className="py-5 text-center text-sm text-muted rounded-xl border border-dashed border-line-strong">{t.noHistory}</p>
         ) : (
@@ -70,7 +85,7 @@ export const SubtitleHistoryPanel: React.FC<SubtitleHistoryPanelProps> = ({
                 <p className="text-sm font-medium text-ink truncate">{sub.rawText}</p>
                 {sub.translations && (
                   <p className="text-xs text-muted truncate">
-                    {Object.entries(sub.translations).map(([l, tr]) => `${l.toUpperCase()}: ${tr}`).join('  ·  ')}
+                    {Object.entries(sub.translations).map(([lang, tr]) => `${lang === 'ja' ? 'JP' : lang.toUpperCase()}: ${tr}`).join('  ·  ')}
                   </p>
                 )}
               </div>

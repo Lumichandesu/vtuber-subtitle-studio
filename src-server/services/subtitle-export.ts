@@ -1,7 +1,7 @@
 import type { SubtitlePayload } from '../types/schema';
 
-/** How long a cue stays up when the next line does not start sooner. */
-const MAX_CUE_MS = 3000;
+/** The shortest time a cue stays up when the next line does not start sooner. */
+const MIN_CUE_MS = 3000;
 
 interface Cue {
   startMs: number;
@@ -11,8 +11,8 @@ interface Cue {
 
 /**
  * Turns the session history into timed cues. Only final lines are kept (a line still being
- * spoken would export as a half sentence), cues follow speaking order, and a cue ends when
- * the next one starts so players never show two at once.
+ * spoken would export as a half sentence), cues follow speaking order, and a cue lasts until the
+ * line was finished, but never past the start of the next one, so players never show two at once.
  */
 export function buildCues(history: SubtitlePayload[]): Cue[] {
   const finals = history.filter((s) => s.isFinal).sort((a, b) => a.timestamp - b.timestamp);
@@ -22,7 +22,8 @@ export function buildCues(history: SubtitlePayload[]): Cue[] {
     const startMs = Math.max(0, sub.timestamp - base);
     const next = finals[i + 1];
     const nextStart = next ? Math.max(0, next.timestamp - base) : Infinity;
-    const endMs = Math.max(startMs + 1, Math.min(startMs + MAX_CUE_MS, nextStart));
+    const spokenEnd = (sub.endedAt ?? 0) - base;
+    const endMs = Math.max(startMs + 1, Math.min(Math.max(startMs + MIN_CUE_MS, spokenEnd), nextStart));
     const lines = [sub.rawText];
     for (const [lang, text] of Object.entries(sub.translations ?? {})) {
       lines.push(`[${lang.toUpperCase()}] ${text}`);

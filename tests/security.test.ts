@@ -42,9 +42,11 @@ describe('running server', () => {
 
   beforeAll(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vss-security-'));
+    // Settings as version 1.0.5 left them, with a key inside.
+    fs.writeFileSync(path.join(dir, 'vtuber_config.json'), JSON.stringify({ language: { sourceLang: 'th', targetLangs: ['en'], aiEngine: 'built-in', openaiApiKey: 'legacy-key-not-real-ABCD' } }));
     proc = Bun.spawn(['bun', path.resolve(import.meta.dir, '../src-server/server.ts')], {
       cwd: dir,
-      env: { ...process.env, PORT: String(port), GEMINI_API_KEY: 'test-key-not-real', VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json') },
+      env: { ...process.env, PORT: String(port), GEMINI_API_KEY: 'test-key-not-real', VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json'), VSS_KEY_FILE: path.join(dir, 'vtuber_keys.json') },
       stdout: 'ignore',
       stderr: 'ignore',
     });
@@ -90,5 +92,58 @@ describe('running server', () => {
       });
     expect(await open('https://evil.example')).not.toStartWith('message');
     expect(await open(base)).toStartWith('message:{"type":"init_state"');
+  });
+
+  /** Everything a client is sent in a short while after it connects and does `then`. */
+  const listen = (query: string, then?: (ws: WebSocket) => void) =>
+    new Promise<string[]>((resolve) => {
+      const got: string[] = [];
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws${query}`);
+      ws.onmessage = (e) => got.push(String(e.data));
+      ws.onopen = () => {
+        then?.(ws);
+        setTimeout(() => { ws.close(); resolve(got); }, 250);
+      };
+    });
+
+  it('moves a key out of an old settings file and keeps the other settings', async () => {
+    await Bun.sleep(300);
+    const settings = fs.readFileSync(path.join(dir, 'vtuber_config.json'), 'utf-8');
+    expect(settings).not.toContain('legacy-key');
+    expect(JSON.parse(settings).language).toMatchObject({ sourceLang: 'th', targetLangs: ['en'], aiEngine: 'built-in' });
+    const { keys } = (await (await fetch(`${base}/api/keys`)).json()) as any;
+    expect(keys.openai).toEqual({ set: true, hint: 'ABCD', from: 'saved' });
+  });
+
+  it('never sends a key back, not even to the studio', async () => {
+    const all = [
+      ...(await listen('?role=studio')),
+      await (await fetch(`${base}/api/config`)).text(),
+      await (await fetch(`${base}/api/keys`)).text(),
+    ].join('\n');
+    expect(all).toContain('"hint":"ABCD"');
+    expect(all).not.toContain('legacy-key');
+    expect(all).not.toContain('test-key-not-real');
+  });
+
+  it('gives the overlay the style and the subtitles, and nothing else', async () => {
+    const overlay = listen('?role=overlay', (ws) => {
+      // An overlay page cannot change anything either.
+      ws.send(JSON.stringify({ type: 'update_language', payload: { sourceLang: 'ja' } }));
+      ws.send(JSON.stringify({ type: 'transcript_chunk', text: 'not from here' }));
+    });
+    await Bun.sleep(80);
+    await listen('?role=studio', (ws) => ws.send(JSON.stringify({ type: 'transcript_chunk', text: 'こんにちは', isFinal: true, id: 'one' })));
+    const got = (await overlay).map((m) => JSON.parse(m));
+    expect(got[0].type).toBe('init_state');
+    expect(Object.keys(got[0]).sort()).toEqual(['activePort', 'style', 'type']);
+    expect(got.some((m) => m.type.startsWith('subtitle_') && m.payload.rawText === 'こんにちは')).toBe(true);
+    expect(got.every((m) => ['init_state', 'style_updated', 'subtitle_live', 'subtitle_final', 'subtitles_cleared'].includes(m.type))).toBe(true);
+    const { language } = (await (await fetch(`${base}/api/config`)).json()) as any;
+    expect(language.sourceLang).toBe('th');
+  });
+
+  it('refuses a key for a service it does not know', async () => {
+    expect((await fetch(`${base}/api/keys/other`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"key":"x"}' })).status).toBe(404);
   });
 });
