@@ -222,8 +222,8 @@ for them, in RAM or on the disk. Means of two runs each, taken in turns on one m
 | | 1.0.7 | 1.0.8 |
 |---|---|---|
 | The program itself, without the browser | 24 MB, 140 MB asked for | 1.8 MB, 2 MB asked for |
-| Installer | 40 MB | @@SETUP@@ MB |
-| Program folder | 111 MB | @@FOLDER@@ MB |
+| Installer | 40 MB | 3.5 MB |
+| Program folder | 111 MB | 5 MB |
 | Start until the studio is on screen | 0.6 s | 0.4 s |
 
 The time until a subtitle shows has not changed (`latency.ts`, three Japanese sentences, medians of two runs): the first
