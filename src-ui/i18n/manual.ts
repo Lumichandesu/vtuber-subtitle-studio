@@ -39,7 +39,7 @@ const th: ManualSection[] = [
     blocks: [
       { p: 'เปิดไฟล์ติดตั้ง ถ้า Windows ขึ้นหน้าต่างสีฟ้าแบบนี้ แปลว่ายังไม่รู้จักโปรแกรม ไม่ได้แปลว่าเจอไวรัส กดต่อเฉพาะไฟล์ที่โหลดจากหน้าร้านของ Lumichandesu' },
       { pic: 'install-warning', alt: 'ภาพวาดหน้าต่างเตือนของ Windows', points: ['กดตัวหนังสือ More info', 'กดปุ่ม Run anyway ที่ขึ้นมาใหม่'] },
-      { pic: 'install-start', alt: 'หน้าแรกของตัวติดตั้ง', points: ['กดถัดไป แล้วกดตกลงในหน้าสัญญาอนุญาต รอไม่ถึงนาที'] },
+      { pic: 'install-start', alt: 'หน้าแรกของตัวติดตั้ง', points: ['กดถัดไป แล้วกดตกลงในหน้าสัญญาอนุญาต รอไม่กี่วินาที'] },
       { pic: 'install-open', alt: 'หน้าสุดท้ายของตัวติดตั้ง', points: ['ติ๊กไว้แบบนี้', 'กดเสร็จสิ้น โปรแกรมจะเปิดเอง'] },
       { p: 'ควรมี Google Chrome ในเครื่อง เพราะตัวแปลฟรีอยู่ในนั้น ถ้ายังไม่มี โปรแกรมจะพาไปโหลด' },
     ],
@@ -181,7 +181,7 @@ const en: ManualSection[] = [
     blocks: [
       { p: "Open the installer. If Windows shows a blue window like this, it does not know the program yet. It does not mean a virus was found. Go on only if you got the file from Lumichandesu's store page." },
       { pic: 'install-warning', alt: 'A drawing of the Windows warning', points: ['Press the words More info', 'Press the Run anyway button that appears'] },
-      { pic: 'install-start', alt: 'First page of the installer', points: ['Press Next, then agree to the licence. It takes less than a minute'] },
+      { pic: 'install-start', alt: 'First page of the installer', points: ['Press Next, then agree to the licence. It takes a few seconds'] },
       { pic: 'install-open', alt: 'Last page of the installer', points: ['Leave this ticked', 'Press Finish and the program opens'] },
       { p: 'Have Google Chrome on the PC, because the free translator is part of it. If it is missing, the program shows you where to get it.' },
     ],
@@ -323,7 +323,7 @@ const ja: ManualSection[] = [
     blocks: [
       { p: 'インストーラーを開きます。青い画面が出たら、Windows がまだこのソフトを知らないという意味です。ウイルスが見つかったわけではありません。Lumichandesu の販売ページから入手したファイルだけ、先へ進んでください。' },
       { pic: 'install-warning', alt: 'Windows の警告画面の図', points: ['「詳細情報」（More info）の文字を押す', '出てきた「実行」（Run anyway）を押す'] },
-      { pic: 'install-start', alt: 'インストーラーの最初の画面', points: ['「次へ」を押し、ライセンスに同意します。1 分もかかりません'] },
+      { pic: 'install-start', alt: 'インストーラーの最初の画面', points: ['「次へ」を押し、ライセンスに同意します。数秒で終わります'] },
       { pic: 'install-open', alt: 'インストーラーの最後の画面', points: ['チェックはこのまま', '「完了」を押すとアプリが開きます'] },
       { p: '無料の翻訳は Google Chrome に入っているので、Chrome を用意してください。ない場合は、アプリが入手先を案内します。' },
     ],
