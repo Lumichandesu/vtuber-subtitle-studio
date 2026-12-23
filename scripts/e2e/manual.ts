@@ -398,7 +398,7 @@ async function warning(canvas: Page) {
     const d = g.getImageData(X, Y, W, H).data; const is = (r, g, b) => ${is};
     const count = (n, m, at) => Array.from({ length: n }, (_, i) => { let k = 0; for (let j = 0; j < m; j++) { const p = at(i, j) * 4; if (is(d[p], d[p + 1], d[p + 2])) k++; } return k; });
     // Words on a window break its colour, so a window reaches from the first such row to the last; a button ends at its gap.
-    const run = (counts, least) => { const from = counts.findIndex((k) => k >= least); let to = ${"${whole}"} ? counts.findLastIndex((k) => k >= least) + 1 : from; while (to < counts.length && counts[to] >= least) to++; return [from, to - from]; };
+    const run = (counts, least) => { const from = counts.findIndex((k) => k >= least); let to = ${whole} ? counts.findLastIndex((k) => k >= least) + 1 : from; while (to < counts.length && counts[to] >= least) to++; return [from, to - from]; };
     const [x, w] = run(count(W, H, (i, j) => j * W + i), ${perColumn});
     const [y, h] = run(count(H, W, (i, j) => i * W + j), ${perRow});
     return [X + x, Y + y, w, h];
