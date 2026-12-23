@@ -1,0 +1,81 @@
+name: Windows experiments
+on:
+  push:
+    branches: ['claude/exp-windows-**']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: sudo apt-get update -q && sudo apt-get install -yq nsis gcc-mingw-w64-x86-64 && rustup target add x86_64-pc-windows-gnu
+      - run: bun install --frozen-lockfile && bun run package --edition free
+      - uses: actions/upload-artifact@v4
+        with: { name: free-setup, path: release/build/*.exe, retention-days: 1, compression-level: 0 }
+  installer:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - uses: actions/download-artifact@v4
+        with: { name: free-setup, path: dl/release/build }
+      - uses: actions/download-artifact@v4
+        with: { name: free-setups, path: dl-old, run-id: 51223740728, github-token: '${{ github.token }}' }
+      - run: bun install --frozen-lockfile
+      - name: virus scan
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          Get-MpComputerStatus | Select-Object AMServiceEnabled, AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated | Format-List
+          foreach ($i in 1..4) {
+            & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$pwd\dl\release" -DisableRemediation
+            echo "exit $LASTEXITCODE"
+            if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 20
+          }
+      - name: install over 1.0.7, run, update, remove
+        timeout-minutes: 8
+        run: bun scripts/e2e/installer.ts dl/release/build/VTuber-Subtitle-Studio-Free-Setup.exe --over dl-old/old-setup/VTuber-Subtitle-Studio-Free-Setup.exe --shots shots
+      - name: send pictures back
+        if: always()
+        shell: bash
+        run: |
+          cp -r shots /tmp/shots && cd /tmp && rm -rf back && mkdir back && cd back && git init -q && cp -r /tmp/shots . && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Pictures from run $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/claude/shots-installer-20261223
+  tour:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { edition: pro, targets: 'th,en', extra: '--obs' }
+          - { edition: free, targets: 'en', extra: '' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: bun install --frozen-lockfile
+      - if: matrix.extra == '--obs'
+        run: choco install obs-studio -y --no-progress
+      - run: bun run build:ui
+        env: { VITE_APP_EDITION: '${{ matrix.edition }}' }
+      - run: cargo build --manifest-path src-server/Cargo.toml
+      - name: tour
+        timeout-minutes: 7
+        run: bun scripts/e2e/tour.ts --edition ${{ matrix.edition }} --wav scripts/exp/ja-JP.wav --source ja --targets ${{ matrix.targets }} --out shots ${{ matrix.extra }} --profile $env:RUNNER_TEMP\p1
+      - name: send pictures back
+        if: always()
+        shell: bash
+        run: |
+          cp -r shots /tmp/shots && cd /tmp && rm -rf back && mkdir back && cd back && git init -q && cp -r /tmp/shots . && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Pictures from run $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/claude/shots-tour-${{ matrix.edition }}-20261223
