@@ -135,7 +135,7 @@ const th: ManualSection[] = [
         'กดหยุดไมค์ตอนพัก แล้วโปรแกรมแทบไม่ใช้ CPU',
         'ปิดแท็บ Chrome อื่นที่เปิดทิ้งไว้ เพราะแต่ละแท็บก็กินแรม',
       ] },
-      { p: '@@LIGHT_TH@@' },
+      { p: 'โปรแกรมทั้งหมดใช้แรมราว 180 MB ตอนไมค์ปิด และราว 240 MB ตอนพูด เกือบทั้งหมดเป็นของ Chrome ที่ฟังเสียงและแปล ส่วนนี้ลดต่อไม่ได้ ตัวโปรแกรมเองใช้ไม่ถึง 2 MB' },
     ],
   },
   {
@@ -278,7 +278,7 @@ const en: ManualSection[] = [
         'Stop the mic during breaks. The program then uses almost no CPU',
         'Close other Chrome tabs you do not need. Each one takes memory too',
       ] },
-      { p: '@@LIGHT_EN@@' },
+      { p: 'In all it takes about 180 MB of memory with the mic off and about 240 MB while you talk. Nearly all of that is Chrome listening and translating, which cannot be cut. The program itself takes under 2 MB.' },
     ],
   },
   {
@@ -421,7 +421,7 @@ const ja: ManualSection[] = [
         '休憩中はマイクを止める。CPU をほとんど使わなくなります',
         '使わない Chrome のタブを閉じる。タブごとにメモリを使います',
       ] },
-      { p: '@@LIGHT_JA@@' },
+      { p: '全体のメモリはマイクがオフで約 180 MB、話している間は約 240 MB です。ほとんどは聞き取りと翻訳をする Chrome の分で、これ以上は減らせません。アプリ本体は 2 MB 未満です。' },
     ],
   },
   {
