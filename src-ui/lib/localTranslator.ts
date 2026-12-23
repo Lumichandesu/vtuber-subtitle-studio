@@ -36,6 +36,8 @@ export function downloadOrder(pairs: Pair[]): Pair[] {
 
 /** A download that has not moved for this long is given up, so the button comes back. */
 const STUCK_MS = 90_000;
+/** How long to wait before a line is tried again, each time. */
+const AGAIN_MS = [0, 250, 750];
 /** Set once the user asked for the translator, so a language picked later is fetched without asking again. */
 const ASKED_KEY = 'vtuber_translator_asked';
 
@@ -191,14 +193,17 @@ export class LocalTranslator {
     const pair: Pair = [source, target];
     const key = keyOf(pair);
     if (this.making.has(key)) throw new Error('not ready');
-    const translator = await this.make(pair);
-    try {
-      return await translator.translate(text);
-    } catch (err) {
-      // The browser can close a translator, or hand one out a moment before its files are in place. A new one works.
-      console.warn(`[Translator] ${key}: ${err}. Trying once more.`);
-      if (this.made.get(key) === translator) this.made.delete(key);
-      return (await this.make(pair)).translate(text);
+    for (let turn = 0; ; turn++) {
+      const translator = await this.make(pair);
+      try {
+        return await translator.translate(text);
+      } catch (err) {
+        // The browser can close a translator, or hand one out a moment before its files are in place. A new one works.
+        if (this.made.get(key) === translator) this.made.delete(key);
+        if (turn === AGAIN_MS.length) throw err;
+        console.warn(`[Translator] ${key}: ${err}. Trying again.`);
+        await new Promise((resolve) => setTimeout(resolve, AGAIN_MS[turn]));
+      }
     }
   }
 }
