@@ -64,7 +64,9 @@ if (over) await step('an older version is installed, used and left running', asy
   const ms = Math.round(performance.now() - t);
   await post('/api/config/language', { sourceLang: 'en', targetLangs: ['th'] });
   await post('/api/config/style', { fontSize: 47 });
-  await Bun.sleep(500);
+  // In use for a moment, as it would be: 1.0.7 left its window behind when it was closed while that was still opening.
+  await until('window', async () => (await (await connectBrowser(debugPort)).pages()).some((p) => p.url.startsWith(`http://127.0.0.1:${port()}/`)));
+  await Bun.sleep(2500);
   firstPort = port();
   return `${mb} MB, server after ${ms} ms`;
 });

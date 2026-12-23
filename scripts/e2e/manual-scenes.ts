@@ -16,6 +16,8 @@ export interface Mark {
   from: Side;
   /** How long the arrow is. 0 puts the number on the edge of the ring, without an arrow. */
   arrow?: number;
+  /** Room between the thing and its ring; 5 pixels when left out. */
+  pad?: number;
   /** Moves the number along the edge, from 0 (start) to 1 (end); the middle when left out. */
   along?: number;
 }
@@ -48,7 +50,7 @@ const panel = { keep: `${q(settings)}.parentElement`, alone: 'settings', size: [
 
 export const SCENES: Scene[] = [
   {
-    id: 'start-language', of: 'both', ...dialog, room: { left: 84, right: 84, bottom: 14, top: 14 },
+    id: 'start-language', of: 'both', ...dialog, room: { left: 84, right: 84, bottom: 20, top: 14 },
     marks: (l) => [
       { at: q(`${DIALOG} [aria-labelledby=src-lang-label]`), from: 'left', arrow: 60 },
       { at: q(`${DIALOG} [aria-labelledby=tgt-lang-label]`), from: 'right', arrow: 60 },
@@ -56,18 +58,18 @@ export const SCENES: Scene[] = [
     ],
   },
   {
-    id: 'start-mic', of: 'both', ...dialog, room: { left: 84, right: 24, bottom: 14, top: 14 },
+    id: 'start-mic', of: 'both', ...dialog, room: { left: 84, right: 24, bottom: 20, top: 14 },
     marks: (l) => [{ at: press(LAYOUT_TEXT[l].guide.micStart, DIALOG), from: 'left', arrow: 60 }],
   },
   {
-    id: 'start-heard', of: 'both', ...dialog, room: { left: 84, right: 84, bottom: 14, top: 14 },
+    id: 'start-heard', of: 'both', ...dialog, room: { left: 84, right: 84, bottom: 20, top: 14 },
     marks: (l) => [
       { at: q(`${DIALOG} .box[aria-live]`), from: 'left', arrow: 60 },
       { at: press(LAYOUT_TEXT[l].next, DIALOG), from: 'right', arrow: 60 },
     ],
   },
   {
-    id: 'start-obs', of: 'both', ...dialog, room: { left: 84, right: 24, bottom: 14, top: 14 },
+    id: 'start-obs', of: 'both', ...dialog, room: { left: 84, right: 24, bottom: 20, top: 14 },
     marks: (l) => [{ at: press(LAYOUT_TEXT[l].obs.add, DIALOG), from: 'left', arrow: 60 }],
   },
   {
@@ -82,7 +84,7 @@ export const SCENES: Scene[] = [
     ],
   },
   {
-    id: 'obs-ways', of: 'both', ...dialog, room: { left: 84, right: 24, bottom: 14, top: 14 },
+    id: 'obs-ways', of: 'both', ...dialog, room: { left: 84, right: 24, bottom: 20, top: 14 },
     marks: (l) => [
       { at: press(LAYOUT_TEXT[l].obs.add, DIALOG), from: 'left', arrow: 60 },
       { at: q(`${DIALOG} .drag-card`), from: 'left', arrow: 60 },
@@ -90,14 +92,14 @@ export const SCENES: Scene[] = [
     ],
   },
   {
-    id: 'translator', of: 'both', ...panel, room: { left: 84, right: 14, bottom: 14, top: 14 },
+    id: 'translator', of: 'both', ...panel, room: { left: 84, right: 14, bottom: 20, top: 14 },
     marks: (l) => [
       { at: press(STUDIO_TEXT[l].local.name, settings), from: 'left', arrow: 60 },
       { at: q(`${settings} .notice-ok`), from: 'left', arrow: 60 },
     ],
   },
   {
-    id: 'key', of: 'pro', ...panel, room: { left: 84, right: 84, bottom: 14, top: 14 },
+    id: 'key', of: 'pro', ...panel, room: { left: 84, right: 84, bottom: 20, top: 14 },
     marks: (l) => [
       { at: press(STUDIO_TEXT[l].providers.gemini.name, settings), from: 'right', arrow: 60 },
       { at: press(STUDIO_TEXT[l].providers.gemini.linkText, settings), from: 'left', arrow: 60 },
@@ -106,7 +108,7 @@ export const SCENES: Scene[] = [
     ],
   },
   {
-    id: 'mic', of: 'both', ...panel, room: { left: 84, right: 84, bottom: 14, top: 14 },
+    id: 'mic', of: 'both', ...panel, room: { left: 84, right: 84, bottom: 20, top: 14 },
     marks: (l) => [
       { at: q('#mic-device'), from: 'left', arrow: 60 },
       { at: press(UI_TRANSLATIONS[l].rescan, settings), from: 'right', arrow: 60 },
@@ -114,7 +116,7 @@ export const SCENES: Scene[] = [
     ],
   },
   {
-    id: 'look', of: 'both', ...panel, room: { left: 84, right: 14, bottom: 14, top: 14 },
+    id: 'look', of: 'both', ...panel, room: { left: 84, right: 14, bottom: 20, top: 14 },
     marks: (l) => [
       { at: q('[aria-labelledby=preset-label]'), from: 'left', arrow: 60 },
       { at: q('#font-select'), from: 'left', arrow: 60 },
@@ -124,11 +126,11 @@ export const SCENES: Scene[] = [
     ],
   },
   {
-    id: 'phrases', of: 'pro', keep: `${q('#phrases-title')}.closest('section')`, alone: 'phrases', size: [1366, 1100], sharp: 1.5, room: { left: 84, right: 14, bottom: 14, top: 14 },
+    id: 'phrases', of: 'pro', keep: `${q('#phrases-title')}.closest('section')`, alone: 'phrases', size: [1366, 1100], sharp: 1.5, room: { left: 84, right: 14, bottom: 20, top: 14 },
     marks: () => [{ at: `${q('#phrases-title')}.closest('section').querySelector('.tile')`, from: 'left', arrow: 60 }],
   },
   {
-    id: 'glossary', of: 'pro', ...dialog, room: { left: 14, right: 84, bottom: 14, top: 14 },
+    id: 'glossary', of: 'pro', ...dialog, room: { left: 14, right: 84, bottom: 20, top: 14 },
     marks: (l) => [
       { at: `${q(`${DIALOG} form`)}.querySelectorAll('input')[0]`, from: 'bottom', arrow: 34 },
       { at: `${q(`${DIALOG} form`)}.querySelectorAll('input')[1]`, from: 'bottom', arrow: 34 },
@@ -141,11 +143,11 @@ export const SCENES: Scene[] = [
   },
   {
     id: 'status', of: 'both', keep: `${q('header .status')}.parentElement`, alone: 'header', size: [1366, 700], sharp: 2, room: { left: 40, right: 40, bottom: 84, top: 20 },
-    marks: () => [0, 1, 2].map((n) => ({ at: `document.querySelectorAll('header .status')[${n}]`, from: 'bottom' as const, arrow: 34 })),
+    marks: () => [0, 1, 2].map((n) => ({ at: `document.querySelectorAll('header .status')[${n}]`, from: 'bottom' as const, arrow: 34, pad: 2 })),
   },
 ];
 
 /** Pictures of other programs: the installer, Chrome's question and OBS. How many numbers each has. */
 export const WINDOWS_SCENES: Partial<Record<PictureId, number>> = {
-  'install-warning': 2, 'install-start': 1, 'install-open': 2, 'start-allow': 1, 'obs-menu': 2, 'obs-websocket': 2, 'obs-done': 2,
+  'install-warning': 1, 'install-run': 1, 'install-start': 1, 'install-open': 2, 'start-allow': 1, 'obs-menu': 2, 'obs-websocket': 2, 'obs-done': 2,
 };

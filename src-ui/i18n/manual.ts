@@ -7,7 +7,7 @@ import type { UILang } from './translations';
 
 /** Every picture there is. What it shows and where its numbers point is in scripts/e2e/manual-scenes.ts. */
 export type PictureId =
-  | 'install-warning' | 'install-start' | 'install-open'
+  | 'install-warning' | 'install-run' | 'install-start' | 'install-open'
   | 'start-language' | 'start-mic' | 'start-allow' | 'start-heard' | 'start-obs'
   | 'main'
   | 'obs-ways' | 'obs-menu' | 'obs-websocket' | 'obs-done'
@@ -38,8 +38,9 @@ const th: ManualSection[] = [
     id: 'install', title: 'ติดตั้ง', fileOnly: true,
     blocks: [
       { p: 'เปิดไฟล์ติดตั้ง ถ้า Windows ขึ้นหน้าต่างสีฟ้าแบบนี้ แปลว่ายังไม่รู้จักโปรแกรม ไม่ได้แปลว่าเจอไวรัส กดต่อเฉพาะไฟล์ที่โหลดจากหน้าร้านของ Lumichandesu' },
-      { pic: 'install-warning', alt: 'ภาพวาดหน้าต่างเตือนของ Windows', points: ['กดตัวหนังสือ More info', 'กดปุ่ม Run anyway ที่ขึ้นมาใหม่'] },
-      { pic: 'install-start', alt: 'หน้าแรกของตัวติดตั้ง', points: ['กดถัดไป แล้วกดตกลงในหน้าสัญญาอนุญาต รอไม่กี่วินาที'] },
+      { pic: 'install-warning', alt: 'หน้าต่างเตือนของ Windows', points: ['กดตัวหนังสือ More info'] },
+      { pic: 'install-run', alt: 'หน้าต่างเตือนหลังกด More info', points: ['กดปุ่ม Run anyway ที่ขึ้นมาใหม่ ดูให้ชื่อไฟล์เป็น VTuber-Subtitle-Studio'] },
+      { pic: 'install-start', alt: 'หน้าแรกของตัวติดตั้ง', points: ['กดต่อไป แล้วกดตกลงในหน้าสัญญาอนุญาต รอไม่กี่วินาที'] },
       { pic: 'install-open', alt: 'หน้าสุดท้ายของตัวติดตั้ง', points: ['ติ๊กไว้แบบนี้', 'กดเสร็จสิ้น โปรแกรมจะเปิดเอง'] },
       { p: 'ควรมี Google Chrome ในเครื่อง เพราะตัวแปลฟรีอยู่ในนั้น ถ้ายังไม่มี โปรแกรมจะพาไปโหลด' },
     ],
@@ -75,8 +76,8 @@ const th: ManualSection[] = [
       { p: 'กด "เชื่อมต่อ OBS" ที่มุมขวาบน แล้วเลือกวิธีเดียว ทำครั้งเดียว OBS จะจำไว้' },
       { pic: 'obs-ways', alt: 'หน้าต่างเชื่อมต่อกับ OBS', points: ['ง่ายสุด: กดปุ่มนี้ ใช้กับ OBS 28 ขึ้นไป', 'หรือลากป้ายนี้ไปปล่อยบน OBS', 'หรือคัดลอกที่อยู่ไปใส่ Browser Source เอง ขนาด 1920 x 1080'] },
       { p: 'ถ้าโปรแกรมบอกว่า OBS ต้องอนุญาตก่อน ให้ทำตามสองภาพนี้ใน OBS' },
-      { pic: 'obs-menu', alt: 'เมนู Tools ของ OBS', points: ['กดเมนู Tools (เครื่องมือ)', 'เลือก WebSocket Server Settings'] },
-      { pic: 'obs-websocket', alt: 'หน้าต่างตั้งค่า WebSocket ของ OBS', points: ['ติ๊กช่องนี้', 'กด OK แล้วซับจะเข้า OBS เอง'] },
+      { pic: 'obs-menu', alt: 'เมนู Tools ของ OBS', points: ['กดเมนู Tools (เครื่องมือ)', 'เลือกอันที่มีคำว่า WebSocket'] },
+      { pic: 'obs-websocket', alt: 'หน้าต่างตั้งค่า WebSocket ของ OBS', points: ['ติ๊กช่องแรก', 'กด OK (ตกลง) แล้วซับจะเข้า OBS เอง'] },
       { p: 'สำเร็จแล้วจะเป็นแบบนี้' },
       { pic: 'obs-done', alt: 'OBS ที่มีซับแล้ว', points: ['Subtitle Studio ต้องอยู่บนสุดของช่องนี้', 'ซับขึ้นบนภาพ พื้นหลังใสอยู่แล้ว'] },
       { p: 'ตอนสตรีมให้เปิดโปรแกรมนี้ไว้ ย่อได้ แต่อย่าปิด' },
@@ -180,7 +181,8 @@ const en: ManualSection[] = [
     id: 'install', title: 'Install it', fileOnly: true,
     blocks: [
       { p: "Open the installer. If Windows shows a blue window like this, it does not know the program yet. It does not mean a virus was found. Go on only if you got the file from Lumichandesu's store page." },
-      { pic: 'install-warning', alt: 'A drawing of the Windows warning', points: ['Press the words More info', 'Press the Run anyway button that appears'] },
+      { pic: 'install-warning', alt: 'The warning of Windows', points: ['Press the words More info'] },
+      { pic: 'install-run', alt: 'The warning after pressing More info', points: ['Check that the file name is VTuber-Subtitle-Studio, then press Run anyway'] },
       { pic: 'install-start', alt: 'First page of the installer', points: ['Press Next, then agree to the licence. It takes a few seconds'] },
       { pic: 'install-open', alt: 'Last page of the installer', points: ['Leave this ticked', 'Press Finish and the program opens'] },
       { p: 'Have Google Chrome on the PC, because the free translator is part of it. If it is missing, the program shows you where to get it.' },
@@ -217,8 +219,8 @@ const en: ManualSection[] = [
       { p: 'Press "Connect to OBS" at the top right and use one of these. You do it once and OBS remembers.' },
       { pic: 'obs-ways', alt: 'The Connect to OBS window', points: ['Easiest: press this button. Needs OBS 28 or later', 'Or drag this onto OBS', 'Or copy the address into a Browser Source, 1920 x 1080'] },
       { p: 'If the program says OBS must allow it first, do what these two pictures show in OBS.' },
-      { pic: 'obs-menu', alt: 'The Tools menu in OBS', points: ['Open Tools', 'Choose WebSocket Server Settings'] },
-      { pic: 'obs-websocket', alt: 'The WebSocket settings in OBS', points: ['Tick this box', 'Press OK. The subtitles then go into OBS by themselves'] },
+      { pic: 'obs-menu', alt: 'The Tools menu in OBS', points: ['Open Tools', 'Choose the one with WebSocket in its name'] },
+      { pic: 'obs-websocket', alt: 'The WebSocket settings in OBS', points: ['Tick the first box', 'Press OK. The subtitles then go into OBS by themselves'] },
       { p: 'When it worked, it looks like this.' },
       { pic: 'obs-done', alt: 'OBS with the subtitles', points: ['Subtitle Studio belongs at the top of this list', 'The subtitle on your picture. The background is already see-through'] },
       { p: 'Keep this program open while you stream. You can minimise it, but do not close it.' },
@@ -322,7 +324,8 @@ const ja: ManualSection[] = [
     id: 'install', title: 'インストール', fileOnly: true,
     blocks: [
       { p: 'インストーラーを開きます。青い画面が出たら、Windows がまだこのソフトを知らないという意味です。ウイルスが見つかったわけではありません。Lumichandesu の販売ページから入手したファイルだけ、先へ進んでください。' },
-      { pic: 'install-warning', alt: 'Windows の警告画面の図', points: ['「詳細情報」（More info）の文字を押す', '出てきた「実行」（Run anyway）を押す'] },
+      { pic: 'install-warning', alt: 'Windows の警告画面', points: ['「詳細情報」（More info）の文字を押す'] },
+      { pic: 'install-run', alt: '詳細情報を押した後の画面', points: ['ファイル名が VTuber-Subtitle-Studio なのを確かめ、「実行」（Run anyway）を押す'] },
       { pic: 'install-start', alt: 'インストーラーの最初の画面', points: ['「次へ」を押し、ライセンスに同意します。数秒で終わります'] },
       { pic: 'install-open', alt: 'インストーラーの最後の画面', points: ['チェックはこのまま', '「完了」を押すとアプリが開きます'] },
       { p: '無料の翻訳は Google Chrome に入っているので、Chrome を用意してください。ない場合は、アプリが入手先を案内します。' },
@@ -359,8 +362,8 @@ const ja: ManualSection[] = [
       { p: '右上の「OBS に接続」を押し、どれか一つを行います。一度だけで OBS が覚えます。' },
       { pic: 'obs-ways', alt: 'OBS に接続する画面', points: ['一番簡単：このボタンを押す（OBS 28 以降）', 'または、これを OBS へドラッグ', 'または、アドレスをブラウザソースに貼る（1920 x 1080）'] },
       { p: 'OBS 側の許可が必要と出たら、OBS で次の 2 枚の通りに操作します。' },
-      { pic: 'obs-menu', alt: 'OBS のツールメニュー', points: ['「ツール」を開く', '「WebSocket サーバー設定」を選ぶ'] },
-      { pic: 'obs-websocket', alt: 'OBS の WebSocket 設定', points: ['ここにチェックを入れる', 'OK を押すと、字幕が自動で OBS に入ります'] },
+      { pic: 'obs-menu', alt: 'OBS のツールメニュー', points: ['「ツール」を開く', 'WebSocket と書かれた項目を選ぶ'] },
+      { pic: 'obs-websocket', alt: 'OBS の WebSocket 設定', points: ['一番上にチェックを入れる', 'OK を押すと、字幕が自動で OBS に入ります'] },
       { p: '成功すると、このようになります。' },
       { pic: 'obs-done', alt: '字幕が入った OBS', points: ['Subtitle Studio をこの一覧の一番上に置く', '画面に出た字幕。背景は最初から透明です'] },
       { p: '配信中はこのアプリを開いたままにします。最小化はできますが、閉じないでください。' },

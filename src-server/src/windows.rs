@@ -1,12 +1,12 @@
 //! The program as a user of Windows sees it: an icon in the tray, the studio in a Chrome or Edge window
 //! of its own, and both closing together.
 use crate::app::App;
-use crate::util::{log, log_to, spawn};
+use crate::util::{log, log_to, now_ms, spawn};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use windows_sys::core::BOOL;
@@ -47,6 +47,8 @@ static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static TASKBAR_IS_NEW: AtomicU32 = AtomicU32::new(0);
 /// Whether something waits for the studio's browser to end, and closes the program then.
 static WATCHED: AtomicBool = AtomicBool::new(false);
+/// When the browser was last started, in milliseconds. For a moment it has neither a window nor a lockfile.
+static STARTED: AtomicI64 = AtomicI64::new(0);
 /// How often a press on the icon has waited for a browser that is still on its way.
 static WAITED: AtomicU32 = AtomicU32::new(0);
 
@@ -397,6 +399,7 @@ fn open_window() {
     }
     match start.spawn().inspect(|_| log("[Window] Opened.")) {
         Ok(browser) => {
+            STARTED.store(now_ms(), Ordering::Relaxed);
             let id = browser.id();
             watch(Some(browser), id);
         }
@@ -469,21 +472,25 @@ fn watch(browser: Option<Child>, id: u32) {
             gone = if browser_runs() { 0 } else { gone + 1 };
         }
         log("[Window] Closed.");
+        WATCHED.store(false, Ordering::Relaxed);
         post(QUIT);
     });
 }
 
 fn close_window() {
     let end = Instant::now() + Duration::from_secs(8);
+    let mut asked = false;
     while Instant::now() < end {
         let Some((window, id)) = studio_window() else {
-            if !browser_runs() {
+            let starting = !asked && WATCHED.load(Ordering::Relaxed) && now_ms() - STARTED.load(Ordering::Relaxed) < 4000;
+            if !starting && !browser_runs() {
                 return;
             }
             // Asked to close while the browser is still starting: its window is on its way.
             std::thread::sleep(Duration::from_millis(100));
             continue;
         };
+        asked = true;
         // SAFETY: the handle is closed again; a window or process that is gone makes these fail.
         unsafe {
             let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, id);

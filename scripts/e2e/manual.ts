@@ -40,7 +40,7 @@ const WIDE = { left: 84, right: 84, top: 14, bottom: 14 };
 // ---- drawing the numbers -------------------------------------------------------------------------
 
 /** Runs in the page: rings, arrows and numbers over what is there. Gives back what they cover. */
-function draw(marks: { box: number[]; from: string; arrow?: number; along?: number }[]) {
+function draw(marks: { box: number[]; from: string; arrow?: number; along?: number; pad?: number }[]) {
   const R = 17;
   const PINK = '#D6336C';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -48,8 +48,8 @@ function draw(marks: { box: number[]; from: string; arrow?: number; along?: numb
   svg.setAttribute('style', 'position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;pointer-events:none;overflow:visible');
   let shapes = '';
   let numbers = '';
-  marks.forEach(({ box, from, arrow = 60, along = 0.5 }, i) => {
-    const [x, y, w, h] = [box[0] - 5, box[1] - 5, box[2] + 10, box[3] + 10];
+  marks.forEach(({ box, from, arrow = 60, along = 0.5, pad = 5 }, i) => {
+    const [x, y, w, h] = [box[0] - pad, box[1] - pad, box[2] + 2 * pad, box[3] + 2 * pad];
     const ring = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(14, h / 2)}" fill="none" `;
     shapes += `${ring}stroke="#fff" stroke-width="7"/>${ring}stroke="${PINK}" stroke-width="3.5"/>`;
     const side = { left: [x, y + h * along, -1, 0], right: [x + w, y + h * along, 1, 0], top: [x + w * along, y, 0, -1], bottom: [x + w * along, y + h, 0, 1] }[from]!;
@@ -147,6 +147,9 @@ async function studio() {
     await page.goto(`${app.base}/?guide=0&lang=${lang}`);
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(LAYOUT_TEXT[lang].stageTitle)})`);
     await Bun.sleep(400);
+    // The mic comes on by itself once it is allowed; these pictures start from a mic that is off.
+    if (await page.eval(`document.querySelector('main').innerText.includes(${JSON.stringify(UI_TRANSLATIONS[lang].stopMicBtn)})`)) await click(page, UI_TRANSLATIONS[lang].stopMicBtn, 'main');
+    await page.waitFor(`document.querySelector('header').innerText.includes(${JSON.stringify(LAYOUT_TEXT[lang].status.micOff)})`);
   };
   const say = async (lang: UILang, from = 0) => {
     const ws = new WebSocket(`${app.base.replace('http', 'ws')}/ws?role=studio`);
@@ -259,7 +262,7 @@ async function screen(program: string, steps: string[]): Promise<Boxes> {
   return JSON.parse(out.trim() || '{}');
 }
 /** Windows counts an unseen edge of 7 pixels to a window; the picture leaves it out. */
-const inside = ([x, y, w, h]: number[]) => [x + 7, y, w - 14, h - 7];
+const inside = ([x, y, w, h]: number[]) => [x + 8, y + 1, w - 16, h - 9];
 
 async function windows() {
   fs.mkdirSync(raw, { recursive: true });
@@ -274,8 +277,8 @@ async function windows() {
     if (arg.setup && (wanted('install-start') || wanted('install-open'))) await attempt(`installer, ${lang}`, () => installer(canvas, lang, file));
     if (wanted('start-allow')) await attempt(`Chrome asks for the mic, ${lang}`, () => allow(canvas, lang, file));
     if (wanted('obs-menu') || wanted('obs-websocket') || wanted('obs-done')) await attempt(`OBS, ${lang}`, () => obs(canvas, lang, file));
-    if (wanted('install-warning')) await attempt(`the drawing of the warning, ${lang}`, () => warning(canvas, lang));
   }
+  if (arg.setup && wanted('install-warning')) await attempt('the warning of Windows', () => warning(canvas));
   await browser.close();
 }
 
@@ -285,9 +288,9 @@ async function installer(canvas: Page, lang: UILang, file: (id: string) => strin
   const setup = Bun.spawn([path.resolve(arg.setup!), `/LANG=${code}`]);
   try {
     await Bun.sleep(2500);
-    const first = await screen(name, [`shot:${file('install-start')}`, 'find:window=VTuber||Window', 'find:next=(Next|ถัดไป|次へ)||Button']);
+    const first = await screen(name, [`shot:${file('install-start')}`, 'find:window=VTuber||Window', 'find:next=(Next|ต่อไป|次へ)||Button']);
     await takeOver(canvas, file('install-start'), inside(first.window), [{ at: first.next, from: 'top', arrow: 46 }], WIDE, { id: 'install-start', lang });
-    const last = await screen(name, ['press:(Next|ถัดไป|次へ)||Button', 'wait:1500', 'press:(Agree|ตกลง|ยอมรับ|同意)||Button', 'wait:9000', `shot:${file('install-open')}`, 'find:window=VTuber||Window', 'find:run=VTuber||CheckBox', 'find:finish=(Finish|เสร็จ|完了)||Button']);
+    const last = await screen(name, ['press:(Next|ต่อไป|次へ)||Button', 'wait:1500', 'press:(Agree|ยอมรับ|ตกลง|同意)||Button', 'wait:9000', `shot:${file('install-open')}`, 'find:window=VTuber||Window', 'find:run=VTuber||CheckBox', 'find:finish=(Finish|เสร็จ|完了)||Button']);
     await takeOver(canvas, file('install-open'), inside(last.window), [{ at: last.run, from: 'right', arrow: 46 }, { at: last.finish, from: 'top', arrow: 46 }], WIDE, { id: 'install-open', lang });
   } finally {
     setup.kill();
@@ -298,7 +301,7 @@ async function installer(canvas: Page, lang: UILang, file: (id: string) => strin
 async function allow(canvas: Page, lang: UILang, file: (id: string) => string) {
   const app = await startApp(repo);
   const l = LAYOUT_TEXT[lang];
-  const own = await launchBrowser(findBrowser('chrome')!, { args: [`--lang=${lang}`, `--app=${app.base}/?lang=${lang}`, '--use-fake-device-for-media-stream', '--window-size=1100,760', '--window-position=60,40', '--disable-search-engine-choice-screen'] });
+  const own = await launchBrowser(findBrowser('chrome')!, { args: [`--lang=${lang}`, `--app=${app.base}/?lang=${lang}`, '--use-fake-device-for-media-stream', '--window-size=1100,760', '--window-position=60,40', '--disable-search-engine-choice-screen', '--disable-features=CameraMicPreview'] });
   try {
     let page: Page | undefined;
     for (let i = 0; i < 50 && !page; i++) {
@@ -343,11 +346,11 @@ async function obs(canvas: Page, lang: UILang, file: (id: string) => string) {
     await new Promise((ok) => { ws.onopen = ok; });
     ws.send(JSON.stringify({ type: 'transcript_chunk', text: LINES[0][lang], isFinal: true, translations: { [lang === 'en' ? 'ja' : 'en']: LINES[0][lang === 'en' ? 'ja' : 'en'] } }));
     await Bun.sleep(1200);
-    const done = await screen('obs64', ['point:5,5', 'wait:200', `shot:${file('obs-done')}`, 'list:', main, 'find:source=^Subtitle Studio||']);
+    const done = await screen('obs64', ['point:5,5', 'wait:200', `shot:${file('obs-done')}`, 'list:', main, 'find:source=^Subtitle Studio||ListItem']);
     const all = inside(done.window);
-    // The subtitle sits low in the picture that OBS shows above its lists.
-    const canvasBox = [all[0] + all[2] * 0.2, all[1] + all[3] * 0.46, all[2] * 0.6, all[3] * 0.12];
-    await takeOver(canvas, file('obs-done'), all, [{ at: done.source, from: 'top', arrow: 40 }, { at: canvasBox, from: 'top', arrow: 40 }], { left: 0, right: 0, top: 0, bottom: 0 }, { id: 'obs-done', lang });
+    // OBS does not say where its picture is, but its window is the same size every time.
+    const subtitle = [all[0] + 457, all[1] + 299, 370, 66];
+    await takeOver(canvas, file('obs-done'), [all[0], all[1], all[2], 456], [{ at: done.source, from: 'top', arrow: 40, along: 0.75 }, { at: subtitle, from: 'top', arrow: 50 }], {}, { id: 'obs-done', lang });
     ws.close();
   } finally {
     await studio.stop();
@@ -355,27 +358,51 @@ async function obs(canvas: Page, lang: UILang, file: (id: string) => string) {
   }
 }
 
-/** Windows shows its warning only for a file from the web, so this one is a drawing, and looks like one. */
-async function warning(canvas: Page, lang: UILang) {
-  const words = {
-    th: ['Windows protected your PC', 'More info', 'Run anyway', "Don't run"],
-    en: ['Windows protected your PC', 'More info', 'Run anyway', "Don't run"],
-    ja: ['Windows によって PC が保護されました', '詳細情報', '実行', '実行しない'],
-  }[lang];
-  await canvas.setViewport(620, 300, 2);
-  await canvas.eval(`(() => {
-    document.body.style.cssText = 'margin:0;background:#F7F2E9';
-    document.body.innerHTML = \`<div style="position:absolute;left:84px;top:18px;width:452px;height:262px;box-sizing:border-box;padding:24px;background:#2F6699;border:3px dashed #fff;color:#fff;font:400 15px Kanit,'Segoe UI','Yu Gothic UI',sans-serif">
-      <div style="font-size:22px;font-weight:500">${words[0].replace("'", '&#39;')}</div>
-      <div style="height:9px;width:86%;background:#ffffff55;border-radius:9px;margin-top:20px"></div><div style="height:9px;width:62%;background:#ffffff55;border-radius:9px;margin-top:10px"></div>
-      <div id="a" style="display:inline-block;margin-top:18px;text-decoration:underline;font-size:17px">${words[1]}</div>
-      <div style="position:absolute;right:24px;bottom:22px;display:flex;gap:10px"><div id="b" style="padding:8px 20px;border:2px solid #fff">${words[2]}</div><div style="padding:8px 20px;border:2px solid #ffffff77;color:#ffffffaa">${words[3].replace("'", '&#39;')}</div></div>
-    </div>\`;
+/**
+ * The warning Windows shows for a program it does not know. It comes for a file with the mark of the
+ * web, and only where it is switched on, so this step switches it on: for a test machine. Its window
+ * cannot be read, so the picture is searched for its blue and its white buttons. Windows shows it in its
+ * own language; the words under the picture name the buttons in the reader's.
+ */
+async function warning(canvas: Page) {
+  const setup = path.join(process.env.USERPROFILE!, 'Downloads', 'VTuber-Subtitle-Studio-Setup.exe');
+  fs.mkdirSync(path.dirname(setup), { recursive: true });
+  fs.copyFileSync(arg.setup!, setup);
+  const [one, two] = ['install-warning', 'install-run'].map((id) => path.join(raw, `${id}.png`));
+  const run = async (script: string) => { await Bun.spawn(['powershell', '-NoProfile', '-Command', script], { stdout: 'inherit', stderr: 'inherit' }).exited; };
+  await run(`Set-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer' SmartScreenEnabled 'Warn' -Force
+    New-Item 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' -Force | Out-Null
+    Set-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' EnableSmartScreen 1 -Type DWord
+    Set-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System' ShellSmartScreenLevel 'Warn'
+    Set-Content '${setup}' -Stream Zone.Identifier -Value "[ZoneTransfer]\`r\`nZoneId=3"
+    (New-Object -ComObject Shell.Application).MinimizeAll()
+    explorer.exe '${setup}'; Start-Sleep 10`);
+  /** [x, y, width, height] of all pixels for which `is` holds, inside a box. */
+  const area = (file: string, is: string, within?: number[]) => canvas.eval<number[]>(`(async () => {
+    const img = new Image(); img.src = 'data:image/png;base64,${fs.readFileSync(file).toString('base64')}'; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const [X, Y, W, H] = ${JSON.stringify(within ?? null)} ?? [0, 0, img.width, img.height].map(Math.round);
+    const d = g.getImageData(X, Y, W, H).data; const is = (r, g, b) => ${is};
+    let [l, t, r, b] = [1e9, 1e9, -1, -1];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (is(d[i], d[i + 1], d[i + 2])) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); } }
+    return [X + l, Y + t, r - l + 1, b - t + 1];
   })()`);
-  await Bun.sleep(200);
-  const box = (id: string) => canvas.eval<number[]>(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`);
-  await canvas.eval(`(${draw})(${JSON.stringify([{ box: await box('a'), from: 'left', arrow: 52 }, { box: await box('b'), from: 'left', arrow: 40 }])})`);
-  await save(canvas, { x: 0, y: 0, width: 620, height: 300 }, path.join(pictures, 'shared', lang, 'install-warning.webp'));
+  const BLUE = 'r === 0 && g === 103 && b === 192';
+  const WHITE = 'r > 250 && g > 250 && b > 250';
+  await screen('explorer', ['point:5,5', 'wait:300', `shot:${one}`]);
+  const box = await area(one, BLUE);
+  if (box[2] < 300 || box[2] > 900) throw new Error(`no warning on the screen: ${box}`);
+  // The underlined words are the lowest thing above the empty middle.
+  const more = await area(one, WHITE, [box[0] + 10, box[1] + 118, Math.round(box[2] / 2), 26]);
+  await screen('explorer', [`point:${Math.round(more[0] + more[2] / 2)},${Math.round(more[1] + more[3] / 2)}`, 'wait:200', 'click:', 'wait:1500', 'point:5,5', 'wait:300', `shot:${two}`]);
+  const buttons = await area(two, WHITE, [box[0] + 10, box[1] + box[3] - 60, box[2] - 20, 50]);
+  // Two buttons of the same width with a gap: the first is the one to press.
+  const anyway = [buttons[0], buttons[1], Math.round((buttons[2] - 8) / 2), buttons[3]];
+  for (const lang of langs) {
+    await takeOver(canvas, one, box, [{ at: more, from: 'right', arrow: 60 }], WIDE, { id: 'install-warning', lang });
+    await takeOver(canvas, two, box, [{ at: anyway, from: 'top', arrow: 50 }], WIDE, { id: 'install-run', lang });
+  }
 }
 
 // ---- PDF -----------------------------------------------------------------------------------------

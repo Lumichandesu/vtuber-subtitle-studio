@@ -5,6 +5,7 @@ param([string]$Process, [string]$Do)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $any = [System.Windows.Automation.Condition]::TrueCondition
 $scope = [System.Windows.Automation.TreeScope]
 
@@ -22,7 +23,8 @@ function Find([string]$what) {
   }
   throw "not found: $what"
 }
-function Box($e) { $r = $e.Current.BoundingRectangle; , @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height) }
+function Click { [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+function Box($e) { $r = $e.Current.BoundingRectangle; if ($r.IsEmpty) { return , @(0, 0, 0, 0) }; , @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height) }
 
 $found = [ordered]@{}
 foreach ($step in $Do -split ';;') {
@@ -33,8 +35,9 @@ foreach ($step in $Do -split ';;') {
     'press' {
       $b = Box (Find $rest)
       [void][Win.Mouse]::SetCursorPos($b[0] + $b[2] / 2, $b[1] + $b[3] / 2); Start-Sleep -Milliseconds 120
-      [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+      Click
     }
+    'click' { Click }
     'point' { $x, $y = $rest -split ','; [void][Win.Mouse]::SetCursorPos([int]$x, [int]$y) }
     'keys' { [System.Windows.Forms.SendKeys]::SendWait($rest) }
     'find' { $name, $what = $rest -split '=', 2; $found[$name] = Box (Find $what) }
