@@ -49,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({ mic, translator, obs, uiLang, ed
   const t = UI_TRANSLATIONS[uiLang];
   const l = LAYOUT_TEXT[uiLang];
   return (
-    <header className="sticky top-0 z-40 bg-paper/95 backdrop-blur border-b border-line">
+    <header className="sticky top-0 z-40 bg-paper border-b border-line">
       <div className="max-w-[1760px] mx-auto px-4 lg:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex items-center gap-3 min-w-0">
           <img

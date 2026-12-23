@@ -8,12 +8,12 @@ import {
   type ProviderId,
   type StyleConfig,
   type StylePreset,
-  type SubtitlePayload,
   type TranslationConfig,
   type WsClientAction,
   type WsServerEvent,
 } from '../types';
 import { localTranslator } from '../lib/localTranslator';
+import { captionStore } from './captionStore';
 
 const DEFAULT_STYLE: StyleConfig = {
   ...BUILT_IN_PRESETS[0].config,
@@ -28,17 +28,6 @@ const DEFAULT_LANGUAGE: TranslationConfig = {
 };
 
 const NO_KEYS: Record<ProviderId, KeyStatus> = { gemini: { set: false }, 'google-cloud': { set: false }, openai: { set: false } };
-
-/** Lines kept in the studio's list. The server keeps the whole session for export. */
-const HISTORY_SHOWN = 100;
-
-/** Measured on the newest line, in ms from the moment the browser heard it. */
-export interface Latency {
-  /** Until the spoken words were on the overlay. */
-  spoken?: number;
-  /** Until the finished translation was on the overlay. */
-  translated?: number;
-}
 
 export interface TranscriptOptions {
   id?: string;
@@ -59,9 +48,6 @@ export function useServerSync() {
   const [keys, setKeys] = useState<Record<ProviderId, KeyStatus>>(NO_KEYS);
   const [engine, setEngine] = useState<EngineStatus>({ engine: 'built-in', ok: true });
   const [overlay, setOverlay] = useState<OverlayStatus>({ overlays: 0, obs: 0 });
-  const [latestSubtitle, setLatestSubtitle] = useState<SubtitlePayload | null>(null);
-  const [subtitleHistory, setSubtitleHistory] = useState<SubtitlePayload[]>([]);
-  const [latency, setLatency] = useState<Latency>({});
 
   const wsRef = useRef<WebSocket | null>(null);
   /** When each version of a line was heard, to measure how long it took to show. */
@@ -127,26 +113,14 @@ export function useServerSync() {
             const heard = heardAt.current.get(`${id}:${seq}`);
             if (heard === undefined) break;
             const ms = Math.max(1, Math.round(at - heard));
-            setLatency((prev) => (translated ? { ...prev, translated: ms } : { ...prev, spoken: ms }));
+            captionStore.measured(translated ? { translated: ms } : { spoken: ms });
             break;
           }
 
           case 'subtitle_live':
-          case 'subtitle_final': {
-            const line = msg.payload;
-            setLatestSubtitle(line);
-            setSubtitleHistory((prev) => {
-              const idx = prev.findIndex((s) => s.id === line.id);
-              if (idx < 0) return [...prev.slice(-(HISTORY_SHOWN - 1)), line];
-              const updated = [...prev];
-              updated[idx] = line;
-              return updated;
-            });
-            break;
-          }
-
-          case 'subtitles_cleared': setLatestSubtitle(null); break;
-          case 'history_cleared': setSubtitleHistory([]); break;
+          case 'subtitle_final': captionStore.line(msg.payload); break;
+          case 'subtitles_cleared': captionStore.hide(); break;
+          case 'history_cleared': captionStore.clear(); break;
         }
       };
 
@@ -174,11 +148,13 @@ export function useServerSync() {
     };
   }, [send]);
 
-  // The built-in translator also stands in when a service with a key fails, so it is kept ready either way.
+  // The built-in translator also stands in when a service with a key fails. Then it is started only at that
+  // moment: kept ready it takes about 100 MB of memory.
   const targetsKey = language.targetLangs.join(',');
+  const standsIn = language.aiEngine !== 'built-in';
   useEffect(() => {
-    if (loaded) void localTranslator.use(language.sourceLang, targetsKey.split(','));
-  }, [loaded, language.sourceLang, targetsKey]);
+    if (loaded) void localTranslator.use(language.sourceLang, targetsKey.split(','), standsIn);
+  }, [loaded, language.sourceLang, targetsKey, standsIn]);
 
   const updateStyle = useCallback((change: Partial<StyleConfig>) => {
     setStyle((prev) => ({ ...prev, ...change }));
@@ -222,9 +198,6 @@ export function useServerSync() {
     keys,
     engine,
     overlay,
-    latency,
-    latestSubtitle,
-    subtitleHistory,
     updateStyle,
     applyPreset,
     updateLanguage,

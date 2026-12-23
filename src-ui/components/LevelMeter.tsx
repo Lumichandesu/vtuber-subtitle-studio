@@ -17,11 +17,11 @@ export const LevelMeter: React.FC<{ store: LevelStore; vadThreshold: number; t: 
         aria-valuenow={Math.round(percent)}
       >
         <div
-          className={`absolute inset-y-0 left-0 transition-[width] duration-75 ${percent > 75 ? 'bg-ypink' : open ? 'bg-yblue' : 'bg-line-strong'}`}
-          style={{ width: `${percent}%` }}
+          className={`absolute inset-0 origin-left ${percent > 75 ? 'bg-ypink' : open ? 'bg-yblue' : 'bg-line-strong'}`}
+          style={{ transform: `scaleX(${percent / 100})` }}
         />
       </div>
-      <span className={`chip chip-pink ${speaking ? 'talk-pulse' : 'invisible'}`} aria-hidden={!speaking}>{t.talkingBadge}</span>
+      <span className={`chip chip-pink ${speaking ? '' : 'invisible'}`} aria-hidden={!speaking}>{t.talkingBadge}</span>
     </div>
   );
 };

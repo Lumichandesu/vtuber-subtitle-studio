@@ -46,6 +46,8 @@ const ASKED_KEY = 'vtuber_translator_asked';
  */
 export class LocalTranslator {
   private made = new Map<string, BrowserTranslator>();
+  /** Downloaded, whether started or not. */
+  private there = new Set<string>();
   private making = new Map<string, { promise: Promise<BrowserTranslator>; part: number }>();
   private listeners = new Set<() => void>();
   private status: LocalStatus = { state: 'checking' };
@@ -62,7 +64,7 @@ export class LocalTranslator {
 
   /** At least one of the chosen languages can be translated now. */
   get usable(): boolean {
-    return this.pairs.some((p) => this.made.has(keyOf(p)));
+    return this.pairs.some((p) => this.there.has(keyOf(p)));
   }
 
   private set(status: LocalStatus) {
@@ -72,33 +74,46 @@ export class LocalTranslator {
   }
 
   private get missing(): Pair[] {
-    return this.pairs.filter((p) => !this.made.has(keyOf(p)));
+    return this.pairs.filter((p) => !this.there.has(keyOf(p)));
   }
 
   private refresh() {
     const left = this.missing.length;
     if (left === 0) return this.set({ state: 'ready' });
     if (this.missing.some((p) => this.making.has(keyOf(p)))) {
-      const done = this.pairs.reduce((sum, p) => sum + (this.made.has(keyOf(p)) ? 1 : this.making.get(keyOf(p))?.part ?? 0), 0);
+      const done = this.pairs.reduce((sum, p) => sum + (this.there.has(keyOf(p)) ? 1 : this.making.get(keyOf(p))?.part ?? 0), 0);
       return this.set({ state: 'downloading', percent: Math.min(99, Math.round((done / this.pairs.length) * 100)) });
     }
     this.set(this.failed ? { state: 'failed' } : { state: 'needs_download', left, of: this.pairs.length });
   }
 
-  /** Looks at what the chosen languages need. What is already downloaded is made ready at once. */
-  async use(source: string, targets: string[]): Promise<void> {
+  /**
+   * Looks at what the chosen languages need. What is already downloaded is started at once, or with
+   * `onlyIfNeeded` when the first line comes; what no chosen language needs any more is closed.
+   */
+  async use(source: string, targets: string[], onlyIfNeeded = false): Promise<void> {
     const no = ++this.checkNo;
     // "auto" is settled per line by the server, so every language it can turn out to be is made ready.
     const sources = source === 'auto' ? ['ja', 'th', 'en'] : [source];
     this.pairs = downloadOrder(sources.flatMap((s) => targets.filter((t) => t !== s).map((t): Pair => [s, t])));
     this.failed = false;
+    const wanted = new Set(onlyIfNeeded ? [] : this.pairs.map(keyOf));
+    for (const [key, translator] of this.made) {
+      if (wanted.has(key)) continue;
+      this.made.delete(key);
+      translator.destroy?.();
+    }
     const api = factory();
     if (!api) return this.set({ state: 'unsupported' });
-    if (this.missing.length === 0) return this.refresh();
-    this.set({ state: 'checking' });
-    const states = await Promise.all(this.missing.map(async (pair) => {
+    const idle = this.pairs.filter((p) => !this.there.has(keyOf(p)) || (!onlyIfNeeded && !this.made.has(keyOf(p))));
+    if (idle.length === 0) return this.refresh();
+    if (this.missing.length) this.set({ state: 'checking' });
+    const states = await Promise.all(idle.map(async (pair) => {
       const state = await api.availability({ sourceLanguage: pair[0], targetLanguage: pair[1] }).catch(() => 'downloadable' as const);
-      if (state === 'available') await this.make(pair).catch(() => {});
+      if (state === 'available') {
+        if (onlyIfNeeded) this.there.add(keyOf(pair));
+        else await this.make(pair).catch(() => {});
+      }
       return state;
     }));
     if (no !== this.checkNo) return;
@@ -162,6 +177,7 @@ export class LocalTranslator {
       })
       .then((translator) => {
         this.made.set(key, translator);
+        this.there.add(key);
         return translator;
       })
       .finally(() => {

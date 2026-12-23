@@ -429,12 +429,6 @@ body {
 }
 .animate-fadeIn { animation: fadeIn 0.2s ease-out both; }
 
-@keyframes talkPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
-}
-.talk-pulse { animation: talkPulse 1.4s ease-in-out infinite; }
-
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 0.9s linear infinite; }
 

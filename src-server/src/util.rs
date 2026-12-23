@@ -27,6 +27,7 @@ pub fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
 static LOG_FILE: OnceLock<Mutex<File>> = OnceLock::new();
 
 /// From here on the log goes to this file, because a windowed program has no console.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn log_to(path: &std::path::Path) {
     if let Ok(file) = File::create(path) {
         let _ = LOG_FILE.set(Mutex::new(file));

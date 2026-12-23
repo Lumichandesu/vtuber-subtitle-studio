@@ -386,14 +386,25 @@ fn open_window() {
     }
 }
 
-pub const BROWSER_FLAGS: &[&str] = &[
+const BROWSER_FLAGS: &[&str] = &[
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-search-engine-choice-screen",
+    // Ends with its window.
     "--disable-background-mode",
+    // Listening and translating go on at full speed behind a game. Drawing does not: a window that is
+    // fully covered is not painted, which is why no flag here forbids that.
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
-    "--disable-backgrounding-occluded-windows",
+    // Parts of the browser that this window never uses, each with a process or memory of its own.
+    // Component updates have to stay on: they bring the translator.
+    "--disable-extensions",
+    "--disable-component-extensions-with-background-pages",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--disable-breakpad",
+    "--renderer-process-limit=1",
+    "--disable-features=SpareRendererForSitePerProcess,MediaRouter,OptimizationHints,Translate",
 ];
 
 /// Centred on the main screen, a little smaller than it. In the browser's units, which do not grow with
