@@ -149,7 +149,8 @@ async function studio() {
   const prepare = (lang: UILang) => settings({ sourceLang: lang, targetLangs: edition === 'free' ? others(lang).slice(0, 1) : others(lang), aiEngine: 'built-in' });
   const open = async (lang: UILang, size: readonly [number, number], sharp: number) => {
     await page.setViewport(size[0], size[1], sharp);
-    if (process.env.E2E_SETTLE) await Bun.sleep(Number(process.env.E2E_SETTLE));
+    // The change of language made just before starts a translator. Chrome crashes when the page goes in that moment.
+    await Bun.sleep(700);
     await page.goto(`${app.base}/?guide=0&lang=${lang}`);
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(LAYOUT_TEXT[lang].stageTitle)})`);
     await Bun.sleep(400);
