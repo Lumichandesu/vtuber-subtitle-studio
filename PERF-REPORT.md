@@ -202,3 +202,59 @@ With the studio minimised, 1.0.6 gives the same times (first word 0.50 s, transl
 
 The figures the studio used to show (under 40 ms, under 30 ms, GPU, video memory) were not measured and are gone. It now
 shows the measured time of the latest line.
+
+# Performance report: 1.0.8 (beside a game and OBS on a slow PC)
+
+Measured on 2026-12-23 on GitHub's Windows Server 2025 runner (4 cores, no graphics card) with Chrome 159 and OBS 33,
+using `bun scripts/e2e/load.ts`. The program runs as a user has it, OBS shows its page, and a recording is played into
+Chrome as the microphone. Every process is counted: the program, all of its browser and its page inside OBS. Processor
+time is in % of one core. Memory is what belongs to these processes alone; "asked for" is what Windows has to set aside
+for them, in RAM or on the disk. Means of two runs each, taken in turns on one machine.
+
+| Behind a full-screen game, with OBS | 1.0.7 | 1.0.8 |
+|---|---|---|
+| Mic off | 230 MB, 0.7 % | 179 MB, 0.2 % |
+| Listening to a quiet room | 236 MB, 5.3 % | 200 MB, 4.8 % |
+| Someone talks without a break, two translations | 291 MB, 10.0 % | 244 MB, 8.0 % |
+| The page inside OBS while someone talks | 35 MB, 3.0 % | 30 MB, 1.6 % |
+| Asked for, while someone talks | 489 MB | 308 MB |
+
+| | 1.0.7 | 1.0.8 |
+|---|---|---|
+| The program itself, without the browser | 24 MB, 140 MB asked for | 1.8 MB, 2 MB asked for |
+| Installer | 40 MB | @@SETUP@@ MB |
+| Program folder | 111 MB | @@FOLDER@@ MB |
+| Start until the studio is on screen | 0.6 s | 0.4 s |
+
+The time until a subtitle shows has not changed (`latency.ts`, three Japanese sentences, medians of two runs): the first
+word after 0.51 to 0.54 s, the sentence with its translations 0.12 to 0.14 s after the end of speech, in view and
+minimised alike. With the program, Chrome and the test held to a single core, that is 0.13 to 0.37 s in both versions.
+
+## What the language had to do with it
+
+The server and the launcher were 24 of about 280 MB. Moving both from Bun and C# to one Rust program took that to under
+2 MB, and the installer lost nearly all of its size, because it no longer carries a JavaScript runtime. It did not make
+subtitles faster: that time is spent in Chrome's speech recognition. About half of what was saved in memory comes from
+the move, the other half from the browser and the pages doing less.
+
+## What is left, and whose it is
+
+Of about 235 MB while someone talks, Chrome's translator takes 120 MB, the page 41 MB, Chrome's own main process 34 MB
+and its sound and network parts 20 MB. The recogniser and the translator are Chrome's and cannot be made smaller from
+here. The number of translations is the
+user's to choose: with one, Japanese to English, the whole takes 155 MB while someone talks instead of 229 MB (`--only
+"in view"`, same machine). Chrome seems to translate through English, since a pair without it downloads two models, so
+such a pair should cost about as much as two translations.
+
+## What changed
+
+1. One Rust program instead of a Bun server and a C# launcher: blocking threads, no async runtime, SQLite built in.
+2. The browser starts without parts this window never uses (extensions, sync, media router, a spare page).
+3. A window that is covered or minimised is no longer drawn. Listening and translating go on.
+4. The page keeps live lines outside React's state, so a new word redraws one line and not the screen, and the level
+   meter moves without layout.
+5. The overlay has no blur or layer hints, loads only the font weights it shows, and touches the page only on a change.
+6. With an API key, Chrome's translator is not started until it is needed as a stand-in.
+7. No sound output is opened for the level meter unless studio sound is on.
+
+A real, slow PC with a graphics card has not been measured. Drawing costs less there than on this runner.

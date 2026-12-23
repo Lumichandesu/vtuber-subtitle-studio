@@ -131,11 +131,11 @@ const th: ManualSection[] = [
     blocks: [
       { list: [
         'ย่อหน้าต่างโปรแกรมไว้ตอนเล่นเกม โปรแกรมจะหยุดวาดหน้าจอ แต่ยังฟังและแปลต่อ',
-        'เลือกภาษาคำแปลเท่าที่ใช้จริง แต่ละภาษากินแรมเพิ่ม',
+        'แปลภาษาเดียวถ้าพอ คู่ที่มีภาษาอังกฤษเบาสุด ประหยัดแรมราว 75 MB',
         'กดหยุดไมค์ตอนพัก แล้วโปรแกรมแทบไม่ใช้ CPU',
         'ปิดแท็บ Chrome อื่นที่เปิดทิ้งไว้ เพราะแต่ละแท็บก็กินแรม',
       ] },
-      { p: 'โปรแกรมทั้งหมดใช้แรมราว 180 MB ตอนไมค์ปิด และราว 240 MB ตอนพูด เกือบทั้งหมดเป็นของ Chrome ที่ฟังเสียงและแปล ส่วนนี้ลดต่อไม่ได้ ตัวโปรแกรมเองใช้ไม่ถึง 2 MB' },
+      { p: 'ตอนพูด ทั้งหมดใช้แรมราว 240 MB ถ้าแปลสองภาษา หรือราว 155 MB ถ้าแปลภาษาเดียว เกือบทั้งหมดเป็นของ Chrome ที่ฟังเสียงและแปล ส่วนนี้ลดต่อไม่ได้ ตัวโปรแกรมเองใช้ไม่ถึง 2 MB' },
     ],
   },
   {
@@ -274,11 +274,11 @@ const en: ManualSection[] = [
     blocks: [
       { list: [
         'Minimise the program while you play. It stops drawing its window but keeps listening and translating',
-        'Pick only the translation languages you use. Each one takes more memory',
+        'Translate into one language if that is enough. A pair with English in it is the lightest and saves about 75 MB',
         'Stop the mic during breaks. The program then uses almost no CPU',
         'Close other Chrome tabs you do not need. Each one takes memory too',
       ] },
-      { p: 'In all it takes about 180 MB of memory with the mic off and about 240 MB while you talk. Nearly all of that is Chrome listening and translating, which cannot be cut. The program itself takes under 2 MB.' },
+      { p: 'While you talk, it all takes about 240 MB of memory with two translations, or about 155 MB with one. Nearly all of that is Chrome listening and translating, which cannot be cut. The program itself takes under 2 MB.' },
     ],
   },
   {
@@ -417,11 +417,11 @@ const ja: ManualSection[] = [
     blocks: [
       { list: [
         'ゲーム中はアプリを最小化する。画面の描画は止まり、聞き取りと翻訳は続きます',
-        '翻訳先は使う言語だけにする。言語ごとにメモリが増えます',
+        '足りるなら翻訳先は一つにする。英語を含む組み合わせが一番軽く、約 75 MB 節約できます',
         '休憩中はマイクを止める。CPU をほとんど使わなくなります',
         '使わない Chrome のタブを閉じる。タブごとにメモリを使います',
       ] },
-      { p: '全体のメモリはマイクがオフで約 180 MB、話している間は約 240 MB です。ほとんどは聞き取りと翻訳をする Chrome の分で、これ以上は減らせません。アプリ本体は 2 MB 未満です。' },
+      { p: '話している間のメモリは、翻訳が 2 言語で約 240 MB、1 言語なら約 155 MB です。ほとんどは聞き取りと翻訳をする Chrome の分で、これ以上は減らせません。アプリ本体は 2 MB 未満です。' },
     ],
   },
   {

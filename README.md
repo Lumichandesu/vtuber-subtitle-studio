@@ -27,7 +27,7 @@ It runs on your own Windows PC and only listens on `127.0.0.1`, so nothing is ex
 
 ## On a slow PC
 
-It was made to run beside a game and OBS. Measured on a Windows PC with everything counted, the browser included: about 180 MB of memory with the mic off and 240 MB while you talk, and 5 to 8 % of one processor core. The program's own part is under 2 MB. The rest is Chrome, whose speech recognition and translator do the actual work, so that part cannot be made smaller.
+It was made to run beside a game and OBS. Measured on a Windows PC with everything counted, the browser included: about 240 MB of memory while you talk with two translations, 155 MB with one (into or from English), and about 8 % of one processor core. The program's own part is under 2 MB. The rest is Chrome, whose speech recognition and translator do the actual work, so that part cannot be made smaller.
 
 Minimise the window while you play: it stops drawing and keeps listening. With the mic off it uses almost no processor time. Details are in [PERF-REPORT.md](PERF-REPORT.md).
 
