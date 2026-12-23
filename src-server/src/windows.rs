@@ -346,6 +346,7 @@ fn find_browser(exe: &str, usual: &str) -> Option<PathBuf> {
 fn open_window() {
     // Never a second one: two studios would both listen to the mic.
     if let Some((window, _)) = studio_window() {
+        log("[Window] Brought to the front.");
         // SAFETY: a window that has gone since makes these fail, no more.
         unsafe {
             if IsIconic(window) != 0 {
@@ -380,7 +381,7 @@ fn open_window() {
     if let Some(more) = crate::env("VSS_BROWSER_ARGS") {
         start.raw_arg(more);
     }
-    match start.spawn() {
+    match start.spawn().inspect(|_| log("[Window] Opened.")) {
         Ok(browser) => watch(browser, profile.join("lockfile")),
         Err(err) => tell(&format!("{}\n\n{err}", say("เปิดหน้าต่างไม่ได้", "ウィンドウを開けませんでした。", "The window could not open."))),
     }
@@ -434,6 +435,7 @@ fn watch(mut browser: Child, lock_file: PathBuf) {
             gone = if lock_file.exists() { 0 } else { gone + 1 };
         }
         if OPENED.load(Ordering::Relaxed) == turn {
+            log("[Window] Closed by the user.");
             post(QUIT);
         }
     });

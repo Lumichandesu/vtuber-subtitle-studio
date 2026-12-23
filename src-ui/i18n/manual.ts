@@ -1,10 +1,25 @@
 import type { UILang } from './translations';
 
-/** The manual inside the program. It is part of the program's files, so it opens without internet. */
+/**
+ * The manual: pictures with numbers in them, and under each picture the same numbers in words.
+ * The program shows it, and scripts/e2e/manual.ts makes the pictures and the PDF files from it.
+ */
+
+/** Every picture there is. What it shows and where its numbers point is in scripts/e2e/manual-scenes.ts. */
+export type PictureId =
+  | 'install-warning' | 'install-start' | 'install-open'
+  | 'start-language' | 'start-mic' | 'start-allow' | 'start-heard' | 'start-obs'
+  | 'main'
+  | 'obs-ways' | 'obs-menu' | 'obs-websocket' | 'obs-done'
+  | 'translator' | 'key'
+  | 'mic' | 'look'
+  | 'phrases' | 'glossary' | 'export'
+  | 'status';
 
 export type ManualBlock =
   | { p: string }
-  | { steps: string[] }
+  /** The points are numbered from 1, as the marks in the picture are. */
+  | { pic: PictureId; alt: string; points: string[] }
   | { list: string[] }
   | { problem: string; fix: string };
 
@@ -13,97 +28,138 @@ export interface ManualSection {
   title: string;
   /** Marks a part that only the Pro edition has. */
   pro?: boolean;
+  /** Needed before the program runs, so only the PDF beside the installer has it. */
+  fileOnly?: boolean;
   blocks: ManualBlock[];
 }
 
 const th: ManualSection[] = [
   {
+    id: 'install', title: 'ติดตั้ง', fileOnly: true,
+    blocks: [
+      { p: 'เปิดไฟล์ติดตั้ง ถ้า Windows ขึ้นหน้าต่างสีฟ้าแบบนี้ แปลว่ายังไม่รู้จักโปรแกรม ไม่ได้แปลว่าเจอไวรัส กดต่อเฉพาะไฟล์ที่โหลดจากหน้าร้านของ Lumichandesu' },
+      { pic: 'install-warning', alt: 'ภาพวาดหน้าต่างเตือนของ Windows', points: ['กดตัวหนังสือ More info', 'กดปุ่ม Run anyway ที่ขึ้นมาใหม่'] },
+      { pic: 'install-start', alt: 'หน้าแรกของตัวติดตั้ง', points: ['กดถัดไป แล้วกดตกลงในหน้าสัญญาอนุญาต รอไม่ถึงนาที'] },
+      { pic: 'install-open', alt: 'หน้าสุดท้ายของตัวติดตั้ง', points: ['ติ๊กไว้แบบนี้', 'กดเสร็จสิ้น โปรแกรมจะเปิดเอง'] },
+      { p: 'ควรมี Google Chrome ในเครื่อง เพราะตัวแปลฟรีอยู่ในนั้น ถ้ายังไม่มี โปรแกรมจะพาไปโหลด' },
+    ],
+  },
+  {
     id: 'start', title: 'เริ่มใช้ใน 3 ขั้น',
     blocks: [
-      { p: 'เปิดโปรแกรมครั้งแรกจะมีตัวช่วยตั้งค่าขึ้นมา ทำตามทีละหน้าได้เลย' },
-      { steps: ['เลือกภาษาที่คุณพูด และภาษาที่อยากให้ผู้ชมอ่าน', 'กดเปิดไมค์ เลือกอนุญาตเมื่อเบราว์เซอร์ถาม แล้วพูดหนึ่งประโยค ตัวแปลจะดาวน์โหลดให้เองในครั้งแรก', 'เปิด OBS ไว้ แล้วกด "เพิ่มซับเข้า OBS ให้เลย"'] },
-      { p: 'อยากตั้งใหม่ตั้งแต่ต้น กด "ตั้งค่าทีละขั้น" ที่มุมล่างขวาของหน้าหลัก' },
-      { p: 'ป้ายสามอันบนหัวโปรแกรมบอกว่าไมค์ ตัวแปล และ OBS พร้อมหรือยัง กดที่ป้ายเพื่อไปยังจุดที่ต้องแก้' },
+      { p: 'เปิดครั้งแรก หน้าต่างนี้จะขึ้นมาเอง' },
+      { pic: 'start-language', alt: 'ขั้นที่ 1 เลือกภาษา', points: ['ภาษาที่คุณพูด', 'ภาษาที่อยากให้คนดูอ่าน', 'กดถัดไป'] },
+      { pic: 'start-mic', alt: 'ขั้นที่ 2 เปิดไมค์', points: ['กดเปิดไมค์'] },
+      { pic: 'start-allow', alt: 'Chrome ขออนุญาตใช้ไมค์', points: ['Chrome ถามว่าให้ใช้ไมค์ไหม กดอนุญาต'] },
+      { pic: 'start-heard', alt: 'ขั้นที่ 2 หลังพูดแล้ว', points: ['พูดหนึ่งประโยค คำพูดกับคำแปลจะขึ้นตรงนี้', 'กดถัดไป'] },
+      { pic: 'start-obs', alt: 'ขั้นที่ 3 เอาซับเข้า OBS', points: ['เปิด OBS ไว้ แล้วกดปุ่มนี้ เสร็จแล้ว'] },
+      { p: 'อยากตั้งใหม่ กด "ตั้งค่าทีละขั้น" ที่มุมล่างขวาของหน้าหลัก' },
+    ],
+  },
+  {
+    id: 'main', title: 'หน้าหลักมีอะไรบ้าง',
+    blocks: [
+      { pic: 'main', alt: 'หน้าหลักของโปรแกรม', points: [
+        'ไฟสามดวง ไมค์ ตัวแปล OBS เขียวครบคือพร้อม ดวงไหนไม่เขียวให้กดที่ดวงนั้น',
+        'ภาพที่คนดูเห็น',
+        'เริ่มหรือหยุดฟังไมค์',
+        'ตั้งภาษา หน้าตาซับ และไมค์',
+        'ทุกประโยคที่พูดไปแล้ว',
+        'ต่อกับ OBS',
+      ] },
     ],
   },
   {
     id: 'obs', title: 'เอาซับเข้า OBS',
     blocks: [
-      { p: 'มีสามวิธี เลือกวิธีไหนก็ได้ผลเหมือนกัน ทำครั้งเดียวแล้ว OBS จะจำไว้' },
-      { list: [
-        'ปุ่มเดียว: กด "เชื่อมต่อ OBS" แล้วกด "เพิ่มซับเข้า OBS ให้เลย" ใช้ได้กับ OBS 28 ขึ้นไป ครั้งแรก OBS อาจต้องเปิด Tools > WebSocket Server Settings > Enable WebSocket server ก่อน พอเปิดแล้วโปรแกรมจะเพิ่มซับให้เอง',
-        'ลากวาง: ลากป้าย "ลากป้ายนี้ไปวางในหน้าต่าง OBS" ไปปล่อยบน OBS ใช้ได้กับ OBS 25 ขึ้นไป',
-        'ใส่เอง: เพิ่ม Browser Source ใน OBS วางที่อยู่ที่โปรแกรมให้ แล้วตั้ง Width 1920 Height 1080',
-      ] },
-      { p: 'พื้นหลังของซับโปร่งใสอยู่แล้ว ไม่ต้องใส่ฟิลเตอร์หรือ CSS เพิ่ม และเปิดโปรแกรมนี้ไว้ตลอดตอนสตรีม' },
+      { p: 'กด "เชื่อมต่อ OBS" ที่มุมขวาบน แล้วเลือกวิธีเดียว ทำครั้งเดียว OBS จะจำไว้' },
+      { pic: 'obs-ways', alt: 'หน้าต่างเชื่อมต่อกับ OBS', points: ['ง่ายสุด: กดปุ่มนี้ ใช้กับ OBS 28 ขึ้นไป', 'หรือลากป้ายนี้ไปปล่อยบน OBS', 'หรือคัดลอกที่อยู่ไปใส่ Browser Source เอง ขนาด 1920 x 1080'] },
+      { p: 'ถ้าโปรแกรมบอกว่า OBS ต้องอนุญาตก่อน ให้ทำตามสองภาพนี้ใน OBS' },
+      { pic: 'obs-menu', alt: 'เมนู Tools ของ OBS', points: ['กดเมนู Tools (เครื่องมือ)', 'เลือก WebSocket Server Settings'] },
+      { pic: 'obs-websocket', alt: 'หน้าต่างตั้งค่า WebSocket ของ OBS', points: ['ติ๊กช่องนี้', 'กด OK แล้วซับจะเข้า OBS เอง'] },
+      { p: 'สำเร็จแล้วจะเป็นแบบนี้' },
+      { pic: 'obs-done', alt: 'OBS ที่มีซับแล้ว', points: ['Subtitle Studio ต้องอยู่บนสุดของช่องนี้', 'ซับขึ้นบนภาพ พื้นหลังใสอยู่แล้ว'] },
+      { p: 'ตอนสตรีมให้เปิดโปรแกรมนี้ไว้ ย่อได้ แต่อย่าปิด' },
     ],
   },
   {
-    id: 'translator', title: 'ตัวแปลและ API key',
+    id: 'translator', title: 'ตัวแปลฟรีในเครื่อง',
     blocks: [
-      { p: 'แปลในเครื่อง: ใช้ตัวแปลที่มากับ Google Chrome ไม่ต้องมีคีย์ ไม่เสียเงิน และข้อความที่แปลไม่ออกจากเครื่อง ต้องดาวน์โหลดภาษาครั้งแรกครั้งเดียว ใช้ได้กับ Chrome 138 ขึ้นไป ส่วน Microsoft Edge ใช้ได้เฉพาะบางเครื่อง' },
-      { p: 'รุ่น PRO ใช้คีย์ของตัวเองได้ด้วย เหมาะกับคนที่อยากได้คำแปลเป็นธรรมชาติขึ้น' },
-      { list: [
-        'Google Gemini: ขอคีย์ฟรีได้ที่ Google AI Studio มีโควตาฟรีต่อวัน เข้าใจมุกและภาษาสตรีม ในแบบฟรี Google อาจนำข้อความไปพัฒนาบริการของเขา',
-        'Google Cloud Translation: ฟรี 500,000 ตัวอักษรแรกของทุกเดือน เกินจากนั้นคิดเงิน และต้องผูกบัตรกับ Google Cloud',
-        'OpenAI: คิดเงินตามที่ใช้ ต้องเติมเงินในบัญชี OpenAI ก่อน',
-      ] },
-      { steps: ['เลือกบริการในแท็บ "ภาษาและตัวแปล"', 'กดลิงก์ขอคีย์ แล้วคัดลอกคีย์มา', 'วางแล้วกด "ทดสอบแล้วบันทึก" โปรแกรมจะลองแปลหนึ่งประโยคก่อนบันทึก'] },
-      { p: 'ถ้าบริการมีปัญหาตอนสตรีม โปรแกรมจะใช้ตัวแปลในเครื่องแทนให้เอง ถ้าดาวน์โหลดไว้แล้ว ราคาและโควตาเป็นของผู้ให้บริการ เช็กที่เว็บของเขาก่อนใช้จริง' },
+      { pic: 'translator', alt: 'แท็บภาษาและตัวแปล', points: ['เลือกอันนี้ ฟรี ไม่ต้องใช้คีย์ และข้อความไม่ออกจากเครื่อง', 'ขึ้นสีเขียวคือพร้อม ถ้าเห็นปุ่มดาวน์โหลด ให้กดหนึ่งครั้ง'] },
+      { p: 'ใช้ได้กับ Google Chrome 138 ขึ้นไป ส่วน Microsoft Edge ใช้ได้เฉพาะบางเครื่อง' },
     ],
   },
   {
-    id: 'mic', title: 'ไมค์และการถอดเสียง',
+    id: 'key', title: 'ใช้ API key ของตัวเอง', pro: true,
     blocks: [
-      { p: 'การถอดเสียงใช้ระบบของเบราว์เซอร์ จึงต้องต่ออินเทอร์เน็ต ใช้ Google Chrome จะครบที่สุด' },
+      { p: 'สำหรับคนที่อยากได้คำแปลเป็นธรรมชาติขึ้น ไม่ใส่ก็ใช้โปรแกรมได้ครบ' },
+      { pic: 'key', alt: 'ช่องใส่ API key', points: ['เลือกบริการ', 'กดลิงก์นี้เพื่อไปขอคีย์', 'วางคีย์ที่นี่', 'กดทดสอบแล้วบันทึก'] },
       { list: [
-        'เลือกไมค์ได้ในแท็บ "ไมค์" เสียงจากไมค์ตัวที่เลือกเท่านั้นที่ถูกถอด',
-        'รอจบประโยค: แม่นกว่า ซับไม่ถูกตัดกลางประโยค',
-        'ตัดเมื่อหยุดพูดสั้น ๆ: คำแปลสุดท้ายมาไวขึ้น แต่ประโยคอาจถูกแบ่ง',
-        'ย่อหน้าต่างโปรแกรมไว้หลังเกมได้ ซับยังทำงานต่อ แต่อย่าปิดหน้าต่าง เพราะปิดแล้วโปรแกรมจะหยุดทั้งหมด',
+        'Google Gemini: มีคีย์ฟรี ใช้ได้จำกัดต่อวัน และ Google อาจนำข้อความไปพัฒนาบริการ',
+        'Google Cloud Translation: ฟรี 500,000 ตัวอักษรต่อเดือน ต้องผูกบัตร เกินแล้วคิดเงิน',
+        'OpenAI: ต้องเติมเงินก่อน คิดตามที่ใช้',
       ] },
+      { p: 'ถ้าบริการล่มกลางสตรีม โปรแกรมจะสลับไปใช้ตัวแปลฟรีในเครื่องให้เอง ราคาและโควตาเป็นของผู้ให้บริการ ดูที่เว็บของเขาก่อนใช้' },
+    ],
+  },
+  {
+    id: 'mic', title: 'ไมค์',
+    blocks: [
+      { pic: 'mic', alt: 'แท็บไมค์', points: ['เลือกไมค์ที่ใช้พูด', 'เพิ่งเสียบไมค์ กดสแกนใหม่', 'ซับโดนตัดกลางประโยค เลือกซ้าย อยากให้ไวขึ้น เลือกขวา'] },
+      { p: 'การฟังเสียงใช้ระบบของ Chrome จึงต้องต่ออินเทอร์เน็ต' },
     ],
   },
   {
     id: 'look', title: 'หน้าตาซับ',
     blocks: [
-      { p: 'แท็บ "หน้าตาซับ" ปรับพรีเซ็ต ฟอนต์ ขนาด สี ขอบ และแสงได้ ภาพ "บนจอสตรีม" คือหน้าซับจริงขนาด 1920 x 1080 ย่อลงมา เห็นแบบไหน OBS ก็เป็นแบบนั้น' },
-      { list: ['ซ่อนอัตโนมัติหลัง: เลื่อนไปซ้ายสุดเพื่อให้ซับค้างจนกว่าจะพูดประโยคใหม่', 'ฟอนต์ที่เขียนว่าออนไลน์มาจาก Google Fonts ต้องต่ออินเทอร์เน็ตครั้งแรก'] },
+      { pic: 'look', alt: 'แท็บหน้าตาซับ', points: ['กดเลือกแบบสำเร็จ', 'เปลี่ยนฟอนต์', 'ปรับขนาดและขอบ', 'ปรับสี', 'ตั้งว่ากี่วินาทีซับหายไป ซ้ายสุดคือค้างไว้'] },
+      { p: 'ปรับแล้วเห็นผลทันทีทั้งในภาพตัวอย่างและใน OBS' },
     ],
   },
   {
-    id: 'pro', title: 'พจนานุกรม ปุ่มประโยคลัด และไฟล์ซับ', pro: true,
+    id: 'pro', title: 'ปุ่มประโยคลัด พจนานุกรม และไฟล์ซับ', pro: true,
+    blocks: [
+      { pic: 'phrases', alt: 'ปุ่มประโยคลัด', points: ['กดหนึ่งครั้ง ประโยคและคำแปลขึ้นจอทันที'] },
+      { pic: 'glossary', alt: 'พจนานุกรมคำเฉพาะ', points: ['คำที่คุณพูด เช่น ชื่อช่อง', 'คำที่อยากให้ขึ้นจอ', 'กดเพิ่ม'] },
+      { pic: 'export', alt: 'ปุ่มส่งออกไฟล์ซับ', points: ['กดเพื่อเก็บทุกประโยคเป็นไฟล์ซับ ใช้ในโปรแกรมตัดต่อได้'] },
+      { p: 'เวลาในไฟล์นับจากประโยคแรก ให้เลื่อนไฟล์ให้ตรงกับคลิป และเก็บไฟล์ก่อนปิดโปรแกรม เพราะปิดแล้วประวัติจะหาย' },
+    ],
+  },
+  {
+    id: 'light', title: 'เครื่องไม่แรง ใช้แบบนี้',
     blocks: [
       { list: [
-        'พจนานุกรม: ใส่คำที่พูดและคำที่อยากให้ขึ้นจอ เช่น ชื่อช่องหรือคำสแลง โปรแกรมจะใช้คำนั้นทุกครั้ง',
-        'ปุ่มประโยคลัด: กดแล้วประโยคกับคำแปลขึ้นจอทันที ไม่ต้องรอแปล',
-        'ส่งออก .SRT หรือ .VTT: ได้คำพูดทั้งสตรีมพร้อมเวลา เวลาเริ่มนับจากประโยคแรก ให้เลื่อนไฟล์ซับให้ตรงกับคลิปในโปรแกรมตัดต่อ ส่งออกก่อนปิดโปรแกรม เพราะประวัติอยู่แค่รอบที่เปิดอยู่',
+        'ย่อหน้าต่างโปรแกรมไว้ตอนเล่นเกม โปรแกรมจะหยุดวาดหน้าจอ แต่ยังฟังและแปลต่อ',
+        'เลือกภาษาคำแปลเท่าที่ใช้จริง แต่ละภาษากินแรมเพิ่ม',
+        'กดหยุดไมค์ตอนพัก แล้วโปรแกรมแทบไม่ใช้ CPU',
+        'ปิดแท็บ Chrome อื่นที่เปิดทิ้งไว้ เพราะแต่ละแท็บก็กินแรม',
       ] },
+      { p: '@@LIGHT_TH@@' },
     ],
   },
   {
     id: 'fix', title: 'แก้ปัญหา',
     blocks: [
-      { problem: 'พูดแล้วไม่มีซับ', fix: 'ดูป้ายไมค์ด้านบน ถ้าปิดอยู่ให้กดเริ่มฟังไมค์ ถ้าแถบระดับเสียงไม่ขยับ ให้เลือกไมค์ตัวอื่นในแท็บ "ไมค์"' },
-      { problem: 'มีคำที่พูด แต่ไม่มีคำแปล', fix: 'ดูป้ายตัวแปล ถ้าขึ้นว่าต้องตั้งค่า ให้กดดาวน์โหลดตัวแปล หรือใส่คีย์ของตัวเอง' },
-      { problem: 'ในโปรแกรมมีซับ แต่ใน OBS ไม่มี', fix: 'ดูป้าย OBS ถ้ายังไม่ต่อ ให้กดเชื่อมต่อ OBS อีกครั้ง และดูว่า Subtitle Studio อยู่บนสุดในช่อง Sources ของฉากนั้น' },
-      { problem: 'ลากไปวางใน OBS ไม่ได้', fix: 'ปิด OBS แล้วเปิดใหม่โดยไม่เลือก Run as administrator หรือใช้ปุ่มเพิ่มซับแทน' },
-      { problem: 'ซับขึ้นช้า', fix: 'ใต้ภาพตัวอย่างมีเวลาที่วัดจริงของประโยคล่าสุด ถ้าคำแปลช้า ลองใช้ "แปลในเครื่อง" ส่วนเวลาที่เบราว์เซอร์ใช้ฟังเสียงขึ้นกับอินเทอร์เน็ต' },
-      { problem: 'Windows ขึ้นหน้าต่าง Windows protected your PC', fix: 'Windows ขึ้นแบบนี้กับโปรแกรมที่ยังไม่รู้จัก และไฟล์ติดตั้งนี้ไม่มีลายเซ็นดิจิทัลที่ต้องซื้อใบรับรอง ไม่ได้แปลว่าตรวจเจอไวรัส ถ้าคุณโหลดจากหน้าร้านของ Lumichandesu กด More info แล้วกด Run anyway' },
-      { problem: 'อยากแน่ใจว่าไฟล์ติดตั้งเป็นตัวจริง', fix: 'เปิด PowerShell ในโฟลเดอร์ที่โหลดไฟล์ไว้ แล้วพิมพ์ Get-FileHash ตามด้วยชื่อไฟล์ ตัวเลข SHA-256 ที่ได้ต้องตรงกับที่เขียนไว้ในหน้าดาวน์โหลด ถ้าไม่ตรง อย่าเปิดไฟล์นั้น' },
+      { p: 'ดูไฟสามดวงบนหัวโปรแกรมก่อน ดวงที่ไม่เขียวคือจุดที่ต้องแก้ กดได้เลย' },
+      { pic: 'status', alt: 'ป้ายสถานะสามอัน', points: ['ไมค์ปิดอยู่: กดเพื่อเริ่มฟัง', 'ตัวแปลยังไม่พร้อม: กดแล้วกดดาวน์โหลด', 'OBS ยังไม่ต่อ: กดแล้วกดปุ่มใหญ่'] },
+      { problem: 'พูดแล้วไม่มีซับ', fix: 'ถ้าแถบระดับเสียงไม่ขยับ เลือกไมค์ตัวอื่นในแท็บ "ไมค์"' },
+      { problem: 'ในโปรแกรมมีซับ แต่ใน OBS ไม่มี', fix: 'เลื่อน Subtitle Studio ขึ้นบนสุดในช่อง Sources ของฉากนั้น' },
+      { problem: 'ลากไปวางใน OBS ไม่ได้', fix: 'ปิด OBS แล้วเปิดใหม่แบบปกติ ไม่ใช่ Run as administrator หรือใช้ปุ่มแทน' },
+      { problem: 'ซับขึ้นช้า', fix: 'ใต้ภาพตัวอย่างมีเวลาที่วัดจริง ถ้าคำแปลช้า ลองใช้ "แปลในเครื่อง" ถ้าคำพูดเองขึ้นช้า ให้ดูอินเทอร์เน็ต' },
+      { problem: 'อยากแน่ใจว่าไฟล์ติดตั้งเป็นตัวจริง', fix: 'เปิด PowerShell ในโฟลเดอร์ที่โหลดไฟล์ พิมพ์ Get-FileHash ตามด้วยชื่อไฟล์ ตัวเลขต้องตรงกับในหน้าดาวน์โหลด ถ้าไม่ตรง อย่าเปิด' },
     ],
   },
   {
     id: 'privacy', title: 'ข้อมูลของคุณไปไหนบ้าง',
     blocks: [
       { list: [
-        'เสียงพูด: เบราว์เซอร์ส่งไปถอดเป็นข้อความที่บริการของผู้ทำเบราว์เซอร์ เช่น Chrome ส่งไป Google',
-        'ข้อความที่แปล: ถ้าใช้ "แปลในเครื่อง" จะไม่ออกจากเครื่อง ถ้าใช้คีย์ของตัวเอง จะส่งไปผู้ให้บริการที่คุณเลือก',
-        'API key: เก็บใน Windows Credential Manager ของบัญชีคุณ ส่งไปเฉพาะผู้ให้บริการนั้น ไม่แสดงใน OBS',
-        'การตั้งค่าและคำแปลที่เคยแปล: อยู่ในโฟลเดอร์ %LOCALAPPDATA%\\VTuber Subtitle Studio ในเครื่องคุณ',
-        'โปรแกรมรับการเชื่อมต่อจากเครื่องนี้เท่านั้น และไม่มีระบบเก็บสถิติการใช้งาน',
+        'เสียงพูด: Chrome ส่งไปให้ Google ถอดเป็นข้อความ',
+        'ข้อความที่แปล: แปลในเครื่อง ไม่ออกไปไหน ถ้าใช้คีย์ของตัวเอง จะส่งไปบริการที่คุณเลือก',
+        'API key: เก็บใน Windows Credential Manager ของคุณ ส่งไปเฉพาะบริการนั้น ไม่แสดงใน OBS',
+        'การตั้งค่าและคำแปลเก่า: อยู่ใน %LOCALAPPDATA%\\VTuber Subtitle Studio',
+        'โปรแกรมไม่เก็บสถิติการใช้งาน และรับการเชื่อมต่อจากเครื่องนี้เท่านั้น',
       ] },
-      { p: 'ถอนโปรแกรมได้ที่ Settings > Apps ของ Windows ตอนถอนจะถามว่าให้ลบการตั้งค่า คีย์ และคำแปลที่เก็บไว้ด้วยไหม' },
+      { p: 'ถอนโปรแกรมได้ที่ Settings > Apps ของ Windows ตอนถอนเลือกได้ว่าจะลบข้อมูลพวกนี้ด้วยไหม' },
     ],
   },
   {
@@ -114,99 +170,138 @@ const th: ManualSection[] = [
         'รุ่นฟรี: แก้ไขและแจกต่อฟรีได้ โดยแนบสัญญาอนุญาตไปด้วย แต่ห้ามขายโปรแกรมนี้ หรือขายสินค้าและบริการที่เอาโปรแกรมนี้ไปทำเป็นหลัก',
         'รุ่น PRO: ใช้ได้เต็มที่เช่นกัน แต่ห้ามแจกหรือขายไฟล์โปรแกรมต่อ',
       ] },
-      { p: 'อ่านสัญญาฉบับเต็มและรายชื่อซอฟต์แวร์ของผู้อื่นที่ใช้ได้ที่ "© 2026 Yomumi" มุมล่างซ้ายของหน้าหลัก' },
+      { p: 'อ่านสัญญาฉบับเต็มได้ที่ "© 2026 Yomumi" มุมล่างซ้ายของหน้าหลัก' },
     ],
   },
 ];
 
 const en: ManualSection[] = [
   {
+    id: 'install', title: 'Install it', fileOnly: true,
+    blocks: [
+      { p: "Open the installer. If Windows shows a blue window like this, it does not know the program yet. It does not mean a virus was found. Go on only if you got the file from Lumichandesu's store page." },
+      { pic: 'install-warning', alt: 'A drawing of the Windows warning', points: ['Press the words More info', 'Press the Run anyway button that appears'] },
+      { pic: 'install-start', alt: 'First page of the installer', points: ['Press Next, then agree to the licence. It takes less than a minute'] },
+      { pic: 'install-open', alt: 'Last page of the installer', points: ['Leave this ticked', 'Press Finish and the program opens'] },
+      { p: 'Have Google Chrome on the PC, because the free translator is part of it. If it is missing, the program shows you where to get it.' },
+    ],
+  },
+  {
     id: 'start', title: 'Start in 3 steps',
     blocks: [
-      { p: 'The first time you open the program, a guide takes you through the setup.' },
-      { steps: ['Pick the language you speak and the ones your viewers read', 'Turn on the mic, choose Allow when the browser asks, and say one sentence. The translator downloads itself the first time', 'Keep OBS open and press "Add the subtitles to OBS"'] },
-      { p: 'To go through it again, press "Set up step by step" at the bottom right of the main screen.' },
-      { p: 'The three labels at the top show whether the mic, the translator and OBS are ready. Press one to go to the place that needs a fix.' },
+      { p: 'This window opens by itself the first time.' },
+      { pic: 'start-language', alt: 'Step 1, languages', points: ['The language you speak', 'The language your viewers read', 'Press Next'] },
+      { pic: 'start-mic', alt: 'Step 2, the mic', points: ['Press Turn on the mic'] },
+      { pic: 'start-allow', alt: 'Chrome asks to use the mic', points: ['Chrome asks if it may use the mic. Press Allow'] },
+      { pic: 'start-heard', alt: 'Step 2, after you spoke', points: ['Say one sentence. Your words and the translation show here', 'Press Next'] },
+      { pic: 'start-obs', alt: 'Step 3, subtitles in OBS', points: ['Open OBS, then press this. Done'] },
+      { p: 'To do it again, press "Set up step by step" at the bottom right of the main screen.' },
+    ],
+  },
+  {
+    id: 'main', title: 'What is on the main screen',
+    blocks: [
+      { pic: 'main', alt: 'The main screen', points: [
+        'Three lights: mic, translator, OBS. All green means ready. If one is not, press it',
+        'What your viewers see',
+        'Start or stop the mic',
+        'Languages, subtitle look and mic',
+        'Everything you have said',
+        'Connect to OBS',
+      ] },
     ],
   },
   {
     id: 'obs', title: 'Subtitles in OBS',
     blocks: [
-      { p: 'There are three ways, all with the same result. You do it once and OBS remembers.' },
-      { list: [
-        'One button: press "Connect to OBS", then "Add the subtitles to OBS". Needs OBS 28 or later. The first time, OBS may need Tools > WebSocket Server Settings > Enable WebSocket server. Once that is on, the subtitles are added for you',
-        'Drag: drop "Drag this into the OBS window" onto OBS. Needs OBS 25 or later',
-        'By hand: add a Browser Source in OBS, paste the address the program shows, and set Width 1920 and Height 1080',
-      ] },
-      { p: 'The background is already transparent, so no filter or extra CSS is needed. Keep this program open while you stream.' },
+      { p: 'Press "Connect to OBS" at the top right and use one of these. You do it once and OBS remembers.' },
+      { pic: 'obs-ways', alt: 'The Connect to OBS window', points: ['Easiest: press this button. Needs OBS 28 or later', 'Or drag this onto OBS', 'Or copy the address into a Browser Source, 1920 x 1080'] },
+      { p: 'If the program says OBS must allow it first, do what these two pictures show in OBS.' },
+      { pic: 'obs-menu', alt: 'The Tools menu in OBS', points: ['Open Tools', 'Choose WebSocket Server Settings'] },
+      { pic: 'obs-websocket', alt: 'The WebSocket settings in OBS', points: ['Tick this box', 'Press OK. The subtitles then go into OBS by themselves'] },
+      { p: 'When it worked, it looks like this.' },
+      { pic: 'obs-done', alt: 'OBS with the subtitles', points: ['Subtitle Studio belongs at the top of this list', 'The subtitle on your picture. The background is already see-through'] },
+      { p: 'Keep this program open while you stream. You can minimise it, but do not close it.' },
     ],
   },
   {
-    id: 'translator', title: 'Translator and API keys',
+    id: 'translator', title: 'The free translator',
     blocks: [
-      { p: 'On this PC: uses the translator built into Google Chrome. No key, no cost, and the text stays on your PC. Each language is downloaded once. Needs Chrome 138 or later. Microsoft Edge has it on some PCs only.' },
-      { p: 'The PRO edition can also use your own key, for more natural translations.' },
-      { list: [
-        'Google Gemini: get a free key at Google AI Studio, with a free amount per day. Gets jokes and stream talk. On the free plan, Google may use the text to improve its products',
-        'Google Cloud Translation: the first 500,000 characters each month are free, then it costs money. Google Cloud needs a card on file',
-        'OpenAI: you pay for what you use, and your OpenAI account needs credit first',
-      ] },
-      { steps: ['Choose the service under "Languages"', 'Open the link to get a key and copy it', 'Paste it and press "Test and save". The program translates one line before it saves the key'] },
-      { p: 'If the service fails while you stream, the translator on this PC takes over, once it is downloaded. Prices and limits are the provider\'s own, so check their site before you rely on them.' },
+      { pic: 'translator', alt: 'The Languages tab', points: ['Pick this one. Free, no key, and the text stays on your PC', 'Green means ready. If you see a download button, press it once'] },
+      { p: 'Works with Google Chrome 138 or later. Microsoft Edge has it on some PCs only.' },
     ],
   },
   {
-    id: 'mic', title: 'Mic and speech recognition',
+    id: 'key', title: 'Use your own API key', pro: true,
     blocks: [
-      { p: "Speech recognition is the browser's own, so it needs the internet. Google Chrome supports the most." },
+      { p: 'For more natural translations. The program works fully without it.' },
+      { pic: 'key', alt: 'Where the API key goes', points: ['Pick a service', 'Press this link to get a key', 'Paste the key here', 'Press Test and save'] },
       { list: [
-        'Pick your mic under "Mic". Only the mic you pick is heard',
-        'Wait for the sentence: more accurate, and lines are not cut in the middle',
-        'Cut at a short pause: the final translation comes sooner, but a sentence may be split',
-        'You can minimise the program behind your game and it keeps working. Just do not close it, because that ends the whole program',
+        'Google Gemini: has a free key with a daily limit, and Google may use the text to improve its products',
+        'Google Cloud Translation: 500,000 characters a month are free, a card is needed, and more costs money',
+        'OpenAI: needs credit first, and you pay for what you use',
       ] },
+      { p: "If the service fails while you stream, the free translator takes over by itself. Prices and limits are the provider's own, so check their site first." },
+    ],
+  },
+  {
+    id: 'mic', title: 'Mic',
+    blocks: [
+      { pic: 'mic', alt: 'The Mic tab', points: ['Pick the mic you talk into', 'Just plugged one in? Press Rescan', 'Lines cut in the middle? Use the left one. Want them sooner? Use the right one'] },
+      { p: 'Chrome does the listening, so you need the internet.' },
     ],
   },
   {
     id: 'look', title: 'Subtitle look',
     blocks: [
-      { p: '"Subtitle look" has presets, fonts, size, colours, outline and glow. The "On stream" picture is the real 1920 x 1080 subtitle page scaled down, so OBS shows the same.' },
-      { list: ['Hide after: slide fully left to keep a line until the next one', 'Fonts marked Online come from Google Fonts and need the internet the first time'] },
+      { pic: 'look', alt: 'The Subtitle look tab', points: ['Pick a ready-made look', 'Change the font', 'Size and outline', 'Colours', 'After how many seconds the line goes. Fully left keeps it'] },
+      { p: 'You see each change at once, in the picture and in OBS.' },
     ],
   },
   {
-    id: 'pro', title: 'Dictionary, quick phrases and subtitle files', pro: true,
+    id: 'pro', title: 'Quick phrases, dictionary and subtitle files', pro: true,
+    blocks: [
+      { pic: 'phrases', alt: 'Quick phrases', points: ['One press puts the line and its translations on screen'] },
+      { pic: 'glossary', alt: 'The term dictionary', points: ['A word you say, such as your channel name', 'How it should show', 'Press Add'] },
+      { pic: 'export', alt: 'The export buttons', points: ['Saves everything you said as a subtitle file for your video editor'] },
+      { p: 'Times in the file count from your first line, so slide it to match your clip. Save it before you close the program, because closing clears the history.' },
+    ],
+  },
+  {
+    id: 'light', title: 'On a slow PC',
     blocks: [
       { list: [
-        'Term dictionary: enter a word you say and how it should show, such as your channel name or slang. The program uses it every time',
-        'Quick phrases: one press puts the line and its translations on screen at once',
-        'Export .SRT or .VTT: everything you said with times, counted from the first line. Slide the file to match your clip in the editor. Export before you close the program, because the history lasts only while it is open',
+        'Minimise the program while you play. It stops drawing its window but keeps listening and translating',
+        'Pick only the translation languages you use. Each one takes more memory',
+        'Stop the mic during breaks. The program then uses almost no CPU',
+        'Close other Chrome tabs you do not need. Each one takes memory too',
       ] },
+      { p: '@@LIGHT_EN@@' },
     ],
   },
   {
     id: 'fix', title: 'Fix a problem',
     blocks: [
-      { problem: 'I talk and nothing shows', fix: 'Look at the mic label at the top. If it is off, press Start mic. If the level bar does not move, pick another mic under "Mic".' },
-      { problem: 'My words show, but no translation', fix: 'Look at the translator label. If it needs setup, press Download the translator, or add your own key.' },
-      { problem: 'Subtitles show here but not in OBS', fix: 'Look at the OBS label. If it is not connected, press Connect to OBS again, and check that Subtitle Studio is at the top of Sources in that scene.' },
-      { problem: 'I cannot drag it into OBS', fix: 'Close OBS and open it without Run as administrator, or use the button.' },
-      { problem: 'Subtitles are slow', fix: 'Under the picture you see the measured time of your latest line. If the translation is slow, try "On this PC". How fast the browser hears you depends on your internet.' },
-      { problem: 'Windows says "Windows protected your PC"', fix: "Windows shows this for programs it does not know yet, and this installer has no digital signature, which needs a paid certificate. It does not mean that a virus was found. If you got the file from Lumichandesu's store page, press More info, then Run anyway." },
-      { problem: 'I want to be sure the installer is the real one', fix: 'Open PowerShell in your download folder and type Get-FileHash followed by the file name. The SHA-256 it prints must match the one on the download page. If it does not, do not open the file.' },
+      { p: 'Look at the three lights at the top first. The one that is not green needs fixing, so press it.' },
+      { pic: 'status', alt: 'The three labels', points: ['Mic is off: press to start it', 'Translator not ready: press, then press Download', 'OBS not connected: press, then press the big button'] },
+      { problem: 'I talk and nothing shows', fix: 'If the level bar does not move, pick another mic under "Mic".' },
+      { problem: 'Subtitles show here but not in OBS', fix: 'Move Subtitle Studio to the top of Sources in that scene.' },
+      { problem: 'I cannot drag it into OBS', fix: 'Close OBS and open it the normal way, not with Run as administrator, or use the button.' },
+      { problem: 'Subtitles are slow', fix: 'Under the picture you see the measured time. If the translation is slow, try "On this PC". If your own words are slow to show, check your internet.' },
+      { problem: 'I want to be sure the installer is the real one', fix: 'Open PowerShell in your download folder and type Get-FileHash and the file name. The number must match the one on the download page. If it does not, do not open the file.' },
     ],
   },
   {
     id: 'privacy', title: 'Where your data goes',
     blocks: [
       { list: [
-        "Your voice: the browser sends it to its maker's service to turn it into text. Chrome sends it to Google",
-        'Translated text: with "On this PC" it stays on your PC. With your own key it goes to the service you chose',
-        'API keys: kept in Windows Credential Manager under your account, sent only to that service, never shown in OBS',
-        'Settings and past translations: in the folder %LOCALAPPDATA%\\VTuber Subtitle Studio on your PC',
-        'The program accepts connections from this PC only and collects no usage statistics',
+        'Your voice: Chrome sends it to Google, which turns it into text',
+        'Translated text: stays on your PC. With your own key it goes to the service you chose',
+        'API keys: kept in your Windows Credential Manager, sent only to that service, never shown in OBS',
+        'Settings and past translations: in %LOCALAPPDATA%\\VTuber Subtitle Studio',
+        'The program collects no usage statistics and accepts connections from this PC only',
       ] },
-      { p: 'To remove the program, use Settings > Apps in Windows. It asks whether to delete your settings, keys and saved translations too.' },
+      { p: 'Remove the program under Settings > Apps in Windows. It asks if this data should go too.' },
     ],
   },
   {
@@ -217,99 +312,138 @@ const en: ManualSection[] = [
         'Free edition: you may change it and pass it on for free, with its licence. You may not sell it, or a product or service that is mainly this program',
         'PRO edition: the same free use, but you may not pass on or sell the program files',
       ] },
-      { p: 'The full licence and the list of software by others are under "© 2026 Yomumi" at the bottom left of the main screen.' },
+      { p: 'The full licence is under "© 2026 Yomumi" at the bottom left of the main screen.' },
     ],
   },
 ];
 
 const ja: ManualSection[] = [
   {
+    id: 'install', title: 'インストール', fileOnly: true,
+    blocks: [
+      { p: 'インストーラーを開きます。青い画面が出たら、Windows がまだこのソフトを知らないという意味です。ウイルスが見つかったわけではありません。Lumichandesu の販売ページから入手したファイルだけ、先へ進んでください。' },
+      { pic: 'install-warning', alt: 'Windows の警告画面の図', points: ['「詳細情報」（More info）の文字を押す', '出てきた「実行」（Run anyway）を押す'] },
+      { pic: 'install-start', alt: 'インストーラーの最初の画面', points: ['「次へ」を押し、ライセンスに同意します。1 分もかかりません'] },
+      { pic: 'install-open', alt: 'インストーラーの最後の画面', points: ['チェックはこのまま', '「完了」を押すとアプリが開きます'] },
+      { p: '無料の翻訳は Google Chrome に入っているので、Chrome を用意してください。ない場合は、アプリが入手先を案内します。' },
+    ],
+  },
+  {
     id: 'start', title: '3 ステップで開始',
     blocks: [
-      { p: '初めて開くと設定ガイドが出ます。画面の順に進めてください。' },
-      { steps: ['話す言語と、視聴者に見せる言語を選ぶ', 'マイクをオンにし、ブラウザの確認で許可を選び、一言話す。翻訳データは初回だけ自動でダウンロードされます', 'OBS を開いたまま「字幕を OBS に追加」を押す'] },
+      { p: '初めて開くと、この画面が自動で出ます。' },
+      { pic: 'start-language', alt: 'ステップ 1 言語', points: ['あなたが話す言語', '視聴者が読む言語', '「次へ」を押す'] },
+      { pic: 'start-mic', alt: 'ステップ 2 マイク', points: ['マイクをオンにする'] },
+      { pic: 'start-allow', alt: 'Chrome のマイク許可', points: ['Chrome がマイクの使用を確認します。許可を押す'] },
+      { pic: 'start-heard', alt: 'ステップ 2 話した後', points: ['一言話すと、言葉と翻訳がここに出ます', '「次へ」を押す'] },
+      { pic: 'start-obs', alt: 'ステップ 3 OBS に字幕を入れる', points: ['OBS を開いて、このボタンを押せば完了'] },
       { p: 'もう一度行うときは、メイン画面右下の「順番に設定する」を押します。' },
-      { p: '上部の 3 つのラベルは、マイク、翻訳、OBS の準備状況です。押すと直す場所へ移動します。' },
+    ],
+  },
+  {
+    id: 'main', title: 'メイン画面の見方',
+    blocks: [
+      { pic: 'main', alt: 'メイン画面', points: [
+        'マイク、翻訳、OBS の 3 つのランプ。全部緑なら準備完了。緑でないものを押すと直せます',
+        '視聴者に見える画面',
+        'マイクの開始と停止',
+        '言語、字幕の見た目、マイクの設定',
+        '話した内容の一覧',
+        'OBS に接続',
+      ] },
     ],
   },
   {
     id: 'obs', title: 'OBS に字幕を入れる',
     blocks: [
-      { p: '方法は 3 つで、結果は同じです。一度行えば OBS が覚えます。' },
-      { list: [
-        'ボタン一つ：「OBS に接続」から「字幕を OBS に追加」を押します。OBS 28 以降が必要です。初回は OBS の「ツール > WebSocket サーバー設定」で「WebSocket サーバーを有効にする」が必要な場合があります。有効になると自動で追加します',
-        'ドラッグ：「このラベルを OBS のウィンドウへドラッグ」を OBS に落とします。OBS 25 以降が必要です',
-        '手入力：OBS でブラウザソースを追加し、表示されたアドレスを貼り、幅 1920、高さ 1080 にします',
-      ] },
-      { p: '背景は最初から透明なので、フィルターや CSS は不要です。配信中はこのアプリを開いたままにしてください。' },
+      { p: '右上の「OBS に接続」を押し、どれか一つを行います。一度だけで OBS が覚えます。' },
+      { pic: 'obs-ways', alt: 'OBS に接続する画面', points: ['一番簡単：このボタンを押す（OBS 28 以降）', 'または、これを OBS へドラッグ', 'または、アドレスをブラウザソースに貼る（1920 x 1080）'] },
+      { p: 'OBS 側の許可が必要と出たら、OBS で次の 2 枚の通りに操作します。' },
+      { pic: 'obs-menu', alt: 'OBS のツールメニュー', points: ['「ツール」を開く', '「WebSocket サーバー設定」を選ぶ'] },
+      { pic: 'obs-websocket', alt: 'OBS の WebSocket 設定', points: ['ここにチェックを入れる', 'OK を押すと、字幕が自動で OBS に入ります'] },
+      { p: '成功すると、このようになります。' },
+      { pic: 'obs-done', alt: '字幕が入った OBS', points: ['Subtitle Studio をこの一覧の一番上に置く', '画面に出た字幕。背景は最初から透明です'] },
+      { p: '配信中はこのアプリを開いたままにします。最小化はできますが、閉じないでください。' },
     ],
   },
   {
-    id: 'translator', title: '翻訳と API キー',
+    id: 'translator', title: '無料の PC 内翻訳',
     blocks: [
-      { p: 'この PC で翻訳：Google Chrome に入っている翻訳機能を使います。キー不要、無料で、文章は PC の外に出ません。言語ごとに初回だけダウンロードします。Chrome 138 以降が必要です。Microsoft Edge では一部の PC だけで使えます。' },
-      { p: 'PRO 版では自分のキーも使えます。より自然な翻訳がほしい方向けです。' },
-      { list: [
-        'Google Gemini：Google AI Studio で無料キーを取得できます。1 日ごとの無料枠があり、配信のノリも訳せます。無料枠では、Google が文章をサービス改善に使うことがあります',
-        'Google Cloud Translation：毎月最初の 50 万文字は無料、それ以降は有料です。Google Cloud へのカード登録が必要です',
-        'OpenAI：使った分だけ支払います。先に入金が必要です',
-      ] },
-      { steps: ['「言語と翻訳」でサービスを選ぶ', 'リンクからキーを取得してコピー', '貼り付けて「テストして保存」を押す。一文を翻訳して確認してから保存します'] },
-      { p: '配信中にサービスが止まっても、ダウンロード済みなら PC 内翻訳に切り替わります。料金と上限は各社のものなので、使う前に公式サイトで確認してください。' },
+      { pic: 'translator', alt: '言語と翻訳のタブ', points: ['これを選ぶ。無料、キー不要、文章は PC の外に出ません', '緑なら準備完了。ダウンロードのボタンが出たら一度押す'] },
+      { p: 'Google Chrome 138 以降で使えます。Microsoft Edge では一部の PC だけです。' },
     ],
   },
   {
-    id: 'mic', title: 'マイクと音声認識',
+    id: 'key', title: '自分の API キーを使う', pro: true,
     blocks: [
-      { p: '音声認識はブラウザの機能なので、インターネットが必要です。Google Chrome が最も多くに対応しています。' },
+      { p: 'より自然な翻訳がほしい方向けです。なくても全機能を使えます。' },
+      { pic: 'key', alt: 'API キーの入力欄', points: ['サービスを選ぶ', 'このリンクからキーを取得', 'ここにキーを貼る', '「テストして保存」を押す'] },
       { list: [
-        '「マイク」タブで選んだマイクの音だけを聞き取ります',
-        '文の終わりまで待つ：より正確で、文の途中で切れません',
-        '短い間で区切る：最終の翻訳が早く出ますが、文が分かれることがあります',
-        'ゲームの後ろに最小化しても動き続けます。ウィンドウを閉じるとアプリ全体が終了するので、閉じないでください',
+        'Google Gemini：無料キーあり。1 日の上限があり、Google が文章をサービス改善に使うことがあります',
+        'Google Cloud Translation：月 50 万文字まで無料。カード登録が必要で、超えると有料です',
+        'OpenAI：先に入金が必要で、使った分だけ支払います',
       ] },
+      { p: '配信中にサービスが止まると、無料の PC 内翻訳に自動で切り替わります。料金と上限は各社のものなので、先に公式サイトで確認してください。' },
+    ],
+  },
+  {
+    id: 'mic', title: 'マイク',
+    blocks: [
+      { pic: 'mic', alt: 'マイクのタブ', points: ['話すマイクを選ぶ', '挿したばかりなら再スキャン', '文が途中で切れるなら左、早く出したいなら右'] },
+      { p: '聞き取りは Chrome が行うので、インターネットが必要です。' },
     ],
   },
   {
     id: 'look', title: '字幕の見た目',
     blocks: [
-      { p: '「字幕の見た目」でプリセット、フォント、大きさ、色、縁取り、光を変えられます。「配信画面」は実際の 1920 x 1080 の字幕ページを縮小したものなので、OBS でも同じに見えます。' },
-      { list: ['自動で隠すまで：左端にすると次の一文まで表示し続けます', '「オンライン」のフォントは Google Fonts のもので、初回はインターネットが必要です'] },
+      { pic: 'look', alt: '字幕の見た目のタブ', points: ['用意されたデザインを選ぶ', 'フォントを変える', '大きさと縁取り', '色', '何秒で字幕を消すか。左端なら消えません'] },
+      { p: '変更はプレビューと OBS にすぐ反映されます。' },
     ],
   },
   {
-    id: 'pro', title: '辞書、ワンクリック字幕、字幕ファイル', pro: true,
+    id: 'pro', title: 'ワンクリック字幕、辞書、字幕ファイル', pro: true,
+    blocks: [
+      { pic: 'phrases', alt: 'ワンクリック字幕', points: ['一度押すと、文と翻訳がすぐ画面に出ます'] },
+      { pic: 'glossary', alt: '用語辞書', points: ['話す言葉（チャンネル名など）', '画面に出したい言葉', '追加を押す'] },
+      { pic: 'export', alt: '書き出しボタン', points: ['話した内容を字幕ファイルとして保存。編集ソフトで使えます'] },
+      { p: '時刻は最初の一文から数えるので、動画に合わせてずらしてください。閉じると履歴が消えるため、その前に保存してください。' },
+    ],
+  },
+  {
+    id: 'light', title: '重いパソコンで使うコツ',
     blocks: [
       { list: [
-        '用語辞書：話す言葉と表示したい言葉を登録すると、毎回その通りに表示します',
-        'ワンクリック字幕：押すとすぐに文と翻訳が表示されます',
-        '.SRT / .VTT 書き出し：話した内容を時刻付きで保存します。時刻は最初の一文からの長さなので、編集ソフトで動画に合わせてください。履歴はアプリを閉じると消えるため、閉じる前に書き出してください',
+        'ゲーム中はアプリを最小化する。画面の描画は止まり、聞き取りと翻訳は続きます',
+        '翻訳先は使う言語だけにする。言語ごとにメモリが増えます',
+        '休憩中はマイクを止める。CPU をほとんど使わなくなります',
+        '使わない Chrome のタブを閉じる。タブごとにメモリを使います',
       ] },
+      { p: '@@LIGHT_JA@@' },
     ],
   },
   {
     id: 'fix', title: '困ったとき',
     blocks: [
-      { problem: '話しても何も出ない', fix: '上部のマイクのラベルを見て、オフなら開始を押してください。音量バーが動かないときは「マイク」で別のマイクを選んでください。' },
-      { problem: '話した言葉は出るが翻訳が出ない', fix: '翻訳のラベルを見て、設定が必要なら翻訳データをダウンロードするか、自分のキーを入れてください。' },
-      { problem: 'アプリには出るが OBS に出ない', fix: 'OBS のラベルが未接続なら、もう一度「OBS に接続」を押してください。そのシーンのソースで Subtitle Studio が一番上にあるかも確認してください。' },
-      { problem: 'OBS へドラッグできない', fix: 'OBS を閉じ、管理者として実行せずに開き直すか、ボタンを使ってください。' },
-      { problem: '字幕が遅い', fix: '画面の下に最新の一文の実測時間が出ます。翻訳が遅いときは「この PC で翻訳」をお試しください。ブラウザの聞き取り速度はネット環境によります。' },
-      { problem: '「Windows によって PC が保護されました」と出る', fix: 'Windows がまだ知らないソフトに出る表示です。このインストーラーには、有料の証明書が必要なデジタル署名がありません。ウイルスが見つかったという意味ではありません。Lumichandesu の販売ページから入手したものなら、「詳細情報」から「実行」を押してください。' },
-      { problem: 'インストーラーが本物か確かめたい', fix: 'ダウンロードしたフォルダーで PowerShell を開き、Get-FileHash に続けてファイル名を入力します。表示された SHA-256 がダウンロードページのものと同じか確認し、違うときは開かないでください。' },
+      { p: 'まず上の 3 つのランプを見ます。緑でないものを押すと直せます。' },
+      { pic: 'status', alt: '3 つのラベル', points: ['マイクがオフ：押して開始', '翻訳が未準備：押してダウンロード', 'OBS が未接続：押して大きなボタンを押す'] },
+      { problem: '話しても何も出ない', fix: '音量バーが動かないときは「マイク」で別のマイクを選んでください。' },
+      { problem: 'アプリには出るが OBS に出ない', fix: 'そのシーンのソースで Subtitle Studio を一番上に移動してください。' },
+      { problem: 'OBS へドラッグできない', fix: 'OBS を閉じ、管理者としてではなく普通に開き直すか、ボタンを使ってください。' },
+      { problem: '字幕が遅い', fix: '画面の下に実測時間が出ます。翻訳が遅いときは「この PC で翻訳」を試し、言葉自体が遅いときはネット環境を確認してください。' },
+      { problem: 'インストーラーが本物か確かめたい', fix: 'ダウンロードしたフォルダーで PowerShell を開き、Get-FileHash に続けてファイル名を入力します。ダウンロードページの数字と違うときは開かないでください。' },
     ],
   },
   {
     id: 'privacy', title: 'データの行き先',
     blocks: [
       { list: [
-        '声：ブラウザが提供元のサービスに送って文字にします。Chrome は Google に送ります',
-        '翻訳する文章：「この PC で翻訳」なら外に出ません。自分のキーを使うと、選んだサービスに送られます',
+        '声：Chrome が Google に送り、文字にします',
+        '翻訳する文章：PC の外に出ません。自分のキーを使うと、選んだサービスに送られます',
         'API キー：Windows の資格情報マネージャーに保存し、そのサービスにだけ送ります。OBS には表示しません',
-        '設定と過去の翻訳：PC の %LOCALAPPDATA%\\VTuber Subtitle Studio フォルダーにあります',
-        'この PC からの接続だけを受け付け、利用統計は集めません',
+        '設定と過去の翻訳：%LOCALAPPDATA%\\VTuber Subtitle Studio にあります',
+        '利用統計は集めず、この PC からの接続だけを受け付けます',
       ] },
-      { p: '削除は Windows の「設定 > アプリ」から行えます。設定、キー、保存した翻訳も消すかどうかを確認します。' },
+      { p: '削除は Windows の「設定 > アプリ」から。これらのデータも消すか選べます。' },
     ],
   },
   {
@@ -320,7 +454,7 @@ const ja: ManualSection[] = [
         '無料版：ライセンスを添えれば改変や無料での再配布ができます。このソフト自体や、主にこのソフトで成り立つ商品やサービスの販売はできません',
         'PRO 版：同じように自由に使えますが、ファイルの配布や販売はできません',
       ] },
-      { p: 'ライセンス本文と、使用している他のソフトウェアの一覧は、メイン画面左下の「© 2026 Yomumi」から読めます。' },
+      { p: 'ライセンス本文は、メイン画面左下の「© 2026 Yomumi」から読めます。' },
     ],
   },
 ];
