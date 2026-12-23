@@ -144,6 +144,17 @@ describe('the translator built into the browser', () => {
     expect(broken).toBe(5);
   });
 
+  it('keeps the next line waiting, not empty, while a broken translator is started again', async () => {
+    chrome.made = new Set(['ja>en']);
+    let broken = 1;
+    chrome.create = async () => { await Bun.sleep(5); return { translate: async (text: string) => { if (broken-- > 0) throw new Error('UnknownError'); return `ok:${text}`; } }; };
+    const t = new LocalTranslator();
+    await t.use('ja', ['en']);
+    const first = t.translate('ja', 'en', 'half');
+    await Bun.sleep(2);
+    expect(await Promise.all([first, t.translate('ja', 'en', 'whole')])).toEqual(['ok:half', 'ok:whole']);
+  });
+
   it('closes what no chosen language needs any more', async () => {
     chrome.made = new Set(['ja>th', 'ja>en']);
     const closed: string[] = [];
