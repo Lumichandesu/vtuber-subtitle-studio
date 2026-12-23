@@ -70,7 +70,13 @@ async function connect(wsUrl: string) {
     send: (method: string, params: Record<string, unknown> = {}) =>
       new Promise<any>((resolve, reject) => {
         const id = nextId++;
-        waiting.set(id, { resolve, reject });
+        // A page that is stuck answers nothing at all; say which question it was.
+        const giveUp = setTimeout(() => {
+          waiting.delete(id);
+          reject(new Error(`the browser did not answer within 60 s: ${method} ${JSON.stringify(params).slice(0, 300)}`));
+        }, 60_000);
+        const done = <T>(fn: (v: T) => void) => (v: T) => { clearTimeout(giveUp); fn(v); };
+        waiting.set(id, { resolve: done(resolve), reject: done(reject) });
         ws.send(JSON.stringify({ id, method, params }));
       }),
     on: (method: string, fn: (p: any) => void) => {
@@ -144,7 +150,11 @@ export async function connectBrowser(port: number, proc?: ReturnType<typeof Bun.
       async goto(url) {
         const loaded = new Promise<void>((resolve) => c.on('Page.loadEventFired', () => resolve()));
         await c.send('Page.navigate', { url });
-        await loaded;
+        const late = Bun.sleep(30_000).then(async () => {
+          const state = await page.eval(`JSON.stringify([document.readyState, [...document.querySelectorAll('iframe')].map((f) => f.contentDocument?.readyState), performance.getEntriesByType('resource').filter((r) => !r.responseEnd).map((r) => r.name)])`).catch(String);
+          throw new Error(`${url} was still loading after 30 s: ${state}`);
+        });
+        await Promise.race([loaded, late]);
       },
       async waitFor(expression, timeoutMs = 10_000) {
         const end = Date.now() + timeoutMs;

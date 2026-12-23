@@ -232,7 +232,7 @@ async function studio() {
         await size('phrases');
         await shoot('phrases', lang);
         await shoot('export', lang);
-        ws.send(JSON.stringify({ type: 'update_glossary', payload: [{ id: 'a', sourcePattern: { th: 'ลูมิ', ja: 'ルミ', en: 'Lumi' }[lang], targetLang: others(lang)[1], replacement: { th: 'ルミ', ja: 'Lumi', en: 'ลูมิ' }[lang], category: 'slang' }] }));
+        ws.send(JSON.stringify({ type: 'update_glossary', payload: [{ id: 'a', sourcePattern: { th: 'ลูมิ', ja: 'ルミ', en: 'Lumi' }[lang], targetLang: others(lang)[1], replacement: lang === 'th' ? 'Lumi' : 'ลูมิ', category: 'slang' }] }));
         await tab(lang, 'language');
         await size('glossary');
         await click(page, t.slangDictBtn, '#settings-panel');
@@ -390,14 +390,15 @@ async function warning(canvas: Page) {
    * The first block in which rows and columns hold at least so many pixels of a colour, as [x, y, width, height].
    * Counting them tells a window or a button from the odd pixel of the same colour in the wallpaper.
    */
-  const block = (file: string, is: string, perColumn: number, perRow: number, within?: number[]) => canvas.eval<number[]>(`(async () => {
+  const block = (file: string, is: string, perColumn: number, perRow: number, whole: boolean, within?: number[]) => canvas.eval<number[]>(`(async () => {
     const img = new Image(); img.src = 'data:image/png;base64,${fs.readFileSync(file).toString('base64')}'; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0);
     const [X, Y, W, H] = ${JSON.stringify(within ?? null)} ?? [0, 0, img.width, img.height];
     const d = g.getImageData(X, Y, W, H).data; const is = (r, g, b) => ${is};
     const count = (n, m, at) => Array.from({ length: n }, (_, i) => { let k = 0; for (let j = 0; j < m; j++) { const p = at(i, j) * 4; if (is(d[p], d[p + 1], d[p + 2])) k++; } return k; });
-    const run = (counts, least) => { const from = counts.findIndex((k) => k >= least); let to = from; while (to < counts.length && counts[to] >= least) to++; return [from, to - from]; };
+    // Words on a window break its colour, so a window reaches from the first such row to the last; a button ends at its gap.
+    const run = (counts, least) => { const from = counts.findIndex((k) => k >= least); let to = ${"${whole}"} ? counts.findLastIndex((k) => k >= least) + 1 : from; while (to < counts.length && counts[to] >= least) to++; return [from, to - from]; };
     const [x, w] = run(count(W, H, (i, j) => j * W + i), ${perColumn});
     const [y, h] = run(count(H, W, (i, j) => i * W + j), ${perRow});
     return [X + x, Y + y, w, h];
@@ -405,13 +406,13 @@ async function warning(canvas: Page) {
   const BLUE = 'r === 0 && g === 103 && b === 192';
   const WHITE = 'r > 250 && g > 250 && b > 250';
   await screen('explorer', ['point:5,5', 'wait:300', `shot:${one}`]);
-  const box = await block(one, BLUE, 250, 250);
+  const box = await block(one, BLUE, 200, 250, true);
   if (box[2] < 450 || box[2] > 700) throw new Error(`no warning on the screen: ${box}`);
   // The underlined words stand at the same place in every such window.
   const more = [box[0] + 19, box[1] + 119, 68, 20];
   await screen('explorer', [`point:${Math.round(more[0] + more[2] / 2)},${Math.round(more[1] + more[3] / 2)}`, 'wait:200', 'click:', 'wait:1500', 'point:5,5', 'wait:300', `shot:${two}`]);
   // Of the two white buttons at the bottom, the first is the one to press.
-  const anyway = await block(two, WHITE, 18, 60, [box[0] + 10, box[1] + box[3] - 66, box[2] - 20, 56]);
+  const anyway = await block(two, WHITE, 18, 60, false, [box[0] + 10, box[1] + box[3] - 66, box[2] - 20, 56]);
   for (const lang of langs) {
     await takeOver(canvas, one, box, [{ at: more, from: 'right', arrow: 60 }], WIDE, { id: 'install-warning', lang });
     await takeOver(canvas, two, box, [{ at: anyway, from: 'top', arrow: 50 }], WIDE, { id: 'install-run', lang });

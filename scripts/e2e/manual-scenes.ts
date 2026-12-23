@@ -75,12 +75,12 @@ export const SCENES: Scene[] = [
   {
     id: 'main', of: 'both', keep: 'document.documentElement', size: [1366, 1190], sharp: 1.5, room: {},
     marks: (l) => [
-      { at: `${q('header .status')}.parentElement`, from: 'bottom', arrow: 30, along: 0.9 },
+      { at: `${q('header .status')}.parentElement`, from: 'bottom', arrow: 14, along: 0.5 },
       { at: q('main iframe') + '.parentElement', from: 'left', arrow: 0, along: 0.5 },
       { at: press(UI_TRANSLATIONS[l].stopMicBtn, 'main') + ` ?? ${press(UI_TRANSLATIONS[l].testMicBtn, 'main')}`, from: 'left', arrow: 0 },
-      { at: q('[role=tablist]'), from: 'right', arrow: 0 },
+      { at: q('[role=tablist]'), from: 'left', arrow: 0 },
       { at: `${q('#history-title')}.closest('section')`, from: 'left', arrow: 0, along: 0.3 },
-      { at: press(UI_TRANSLATIONS[l].step4Btn, 'header'), from: 'bottom', arrow: 30, along: 0.5 },
+      { at: press(UI_TRANSLATIONS[l].step4Btn, 'header'), from: 'left', arrow: 0 },
     ],
   },
   {
