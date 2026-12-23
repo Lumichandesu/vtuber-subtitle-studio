@@ -199,6 +199,7 @@
         document.body.style.fontFamily = `"${currentStyle.fontFamily}", 'Prompt', 'M PLUS Rounded 1c', sans-serif`;
       }
 
+      document.body.style.justifyContent = currentStyle.vertical === 'top' ? 'flex-start' : 'flex-end';
       if (currentStyle.alignment === 'left') {
         container.style.alignItems = 'flex-start';
         card.style.textAlign = 'left';

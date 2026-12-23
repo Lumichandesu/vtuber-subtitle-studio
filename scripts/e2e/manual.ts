@@ -20,6 +20,7 @@ import { SCENES, type Mark, type Scene } from './manual-scenes';
 import { MANUAL, type PictureId } from '../../src-ui/i18n/manual';
 import { UI_TRANSLATIONS, type UILang } from '../../src-ui/i18n/translations';
 import { LAYOUT_TEXT } from '../../src-ui/i18n/layout';
+import { LIVE_TEXT } from '../../src-ui/i18n/live';
 import { STUDIO_TEXT } from '../../src-ui/i18n/studio';
 
 const { values: arg, positionals: [what] } = parseArgs({
@@ -172,7 +173,7 @@ async function studio() {
     const s = scene(id);
     if (wanted(id) && (s.of !== 'pro' || edition === 'pro')) await take(page, s, lang);
   };
-  const tab = (lang: UILang, id: 'language' | 'look' | 'mic') => click(page, LAYOUT_TEXT[lang].tabs[id], '[role=tablist]');
+  const tab = (lang: UILang, id: 'language' | 'look' | 'mic' | 'live') => click(page, id === 'live' ? LIVE_TEXT[lang].tab : LAYOUT_TEXT[lang].tabs[id], '[role=tablist]');
 
   try {
     // First of all, because once the translator is there its light stays green.
@@ -230,6 +231,11 @@ async function studio() {
       await tab(lang, 'look');
       await Bun.sleep(600);
       await shoot('look', lang);
+      await tab(lang, 'live');
+      ws.send(JSON.stringify({ type: 'update_hotkeys', payload: { mic: 'Ctrl+Alt+M', hide: 'F9' } }));
+      ws.send(JSON.stringify({ type: 'update_hidden_words', payload: [{ th: 'สมชาย', ja: '田中', en: 'Somchai' }[lang]] }));
+      await page.waitFor(`document.querySelector('#settings-panel').innerText.includes('F9')`);
+      await shoot('live', lang);
       if (edition === 'pro') {
         await size('phrases');
         await shoot('phrases', lang);

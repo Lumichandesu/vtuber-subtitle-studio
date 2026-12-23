@@ -1,6 +1,8 @@
 //! The user's settings, kept in vtuber_config.json. API keys are never part of them (see keys.rs).
 use crate::engines::Provider;
 use crate::glossary::{terms_from, Term};
+use crate::hidden::Hidden;
+use crate::hotkeys::Hotkeys;
 use crate::util::log;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -8,6 +10,8 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 pub const LANGS: [&str; 3] = ["ja", "th", "en"];
+const MAX_PHRASES: usize = 48;
+const MAX_PHRASE: usize = 200;
 
 // ---- which settings exist --------------------------------------------------------------------
 
@@ -27,7 +31,7 @@ const STYLE: Fields = &[
     ("outlineColor", Text), ("outlineWidth", Number), ("glowColor", Text), ("glowBlur", Number), ("backgroundColor", Text),
     ("borderRadius", Number), ("padding", Number),
     ("layoutPreset", One(&["stacked", "side-by-side", "single-line", "manga-bubble", "minimal-bottom"])),
-    ("alignment", One(&["left", "center", "right"])), ("prefixStyle", One(&["none", "code", "flag"])), ("autoFadeSeconds", Number),
+    ("alignment", One(&["left", "center", "right"])), ("vertical", One(&["bottom", "top"])), ("prefixStyle", One(&["none", "code", "flag"])), ("autoFadeSeconds", Number),
     ("showSourceText", Switch), ("showRomaji", Switch), ("animationType", One(&["fade", "pop", "slide-up", "typewriter"])), ("customCss", Text),
 ];
 
@@ -185,6 +189,11 @@ pub struct Settings {
     glossary: Vec<Value>,
     /// The glossary entries that are filled in.
     pub terms: Vec<Term>,
+    /// Never on screen.
+    pub hidden: Hidden,
+    pub hotkeys: Hotkeys,
+    /// The user's own phrase buttons, or null for the ones that come with the studio.
+    pub phrases: Value,
     own_presets: Vec<Value>,
     /// The port of last time, so the address saved in OBS keeps working.
     pub last_port: Option<u16>,
@@ -218,6 +227,9 @@ impl Default for Settings {
             })),
             glossary: vec![],
             terms: vec![],
+            hidden: Hidden::default(),
+            hotkeys: Hotkeys::default(),
+            phrases: Value::Null,
             own_presets: vec![],
             last_port: None,
         };
@@ -256,6 +268,9 @@ impl Settings {
         if let Value::Array(items) = &raw["glossary"] {
             s.set_glossary(items.clone());
         }
+        s.hide_words(&raw["hiddenWords"]);
+        s.hotkeys.change(&raw["hotkeys"]);
+        s.set_phrases(&raw["phrases"]);
         if let Value::Array(items) = &raw["customPresets"] {
             s.own_presets = items.clone();
         }
@@ -268,7 +283,7 @@ impl Settings {
     pub fn save(&self, path: &Path) {
         let all = json!({
             "style": self.style, "language": self.language.to_json(), "audio": self.audio, "glossary": self.glossary,
-            "customPresets": self.own_presets, "port": self.last_port,
+            "hiddenWords": self.hidden.typed(), "hotkeys": self.hotkeys.to_json(), "phrases": self.phrases, "customPresets": self.own_presets, "port": self.last_port,
         });
         let next = path.with_extension("json.tmp");
         let write = || {
@@ -304,6 +319,26 @@ impl Settings {
     pub fn set_glossary(&mut self, items: Vec<Value>) {
         self.glossary = items.into_iter().filter(Value::is_object).collect();
         self.terms = terms_from(&self.glossary);
+    }
+
+    pub fn hide_words(&mut self, words: &Value) {
+        if let Value::Array(words) = words {
+            self.hidden = Hidden::new(words.iter().filter_map(Value::as_str).map(String::from).collect());
+        }
+    }
+
+    /// Phrase buttons: an id and the text in at least one language.
+    pub fn set_phrases(&mut self, phrases: &Value) {
+        let one = |p: &Value| {
+            let texts = LANGS.iter().filter_map(|l| Some((l.to_string(), json!(p[*l].as_str().map(|t| t.trim().chars().take(MAX_PHRASE).collect::<String>()).filter(|t| !t.is_empty())?))));
+            let mut out: Map<String, Value> = texts.collect();
+            if out.is_empty() {
+                return None;
+            }
+            out.insert("id".into(), json!(p["id"].as_str().filter(|id| !id.is_empty() && id.len() <= 40)?));
+            Some(Value::Object(out))
+        };
+        self.phrases = phrases.as_array().map_or(Value::Null, |all| all.iter().filter_map(one).take(MAX_PHRASES).collect());
     }
 
     pub fn presets(&self) -> Vec<Value> {
@@ -356,11 +391,21 @@ mod tests {
         s.set_glossary(vec![json!({ "id": "a", "sourcePattern": "x", "targetLang": "th", "replacement": "y", "category": "custom" }), json!("no")]);
         s.save_preset("own".into(), "Mine", "");
         s.last_port = Some(18891);
+        s.hide_words(&json!(["Somchai", 5, " "]));
+        s.hotkeys.change(&json!({ "hide": "Ctrl+Alt+H" }));
+        s.set_phrases(&json!([{ "id": "p1", "th": " สวัสดี ", "en": "", "evil": "x" }, { "id": "p2" }, { "th": "no id" }, 3]));
         s.save(&file);
         let (back, old) = Settings::load(&file);
         assert!(old.0.is_empty());
         assert_eq!((&back.style["fontSize"], back.glossary().len(), back.last_port), (&json!(40), 1, Some(18891)));
         assert!(back.presets().iter().any(|p| p["name"] == "Mine"));
+        assert_eq!((back.hidden.typed(), back.hotkeys.get("hide")), (&["Somchai".to_string()][..], Some("Ctrl+Alt+H")));
+        assert_eq!(back.phrases, json!([{ "th": "สวัสดี", "id": "p1" }]));
+        // No list at all means the phrases that come with the studio; an empty one means none.
+        s.set_phrases(&json!([]));
+        assert_eq!(s.phrases, json!([]));
+        s.set_phrases(&Value::Null);
+        assert_eq!(s.phrases, Value::Null);
 
         fs::write(&file, r#"{"language":{"sourceLang":"th","openaiApiKey":" old-key "},"port":80}"#).unwrap();
         let (back, old) = Settings::load(&file);

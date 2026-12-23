@@ -26,6 +26,8 @@ export interface StyleConfig {
   padding: number;
   layoutPreset: LayoutPreset;
   alignment: 'left' | 'center' | 'right';
+  /** The edge of the picture the subtitles stand at. Missing in settings from before 1.0.9: the bottom. */
+  vertical?: 'bottom' | 'top';
   prefixStyle: 'none' | 'code' | 'flag';
   autoFadeSeconds: number;
   showSourceText: boolean;
@@ -65,6 +67,25 @@ export interface GlossaryItem {
   targetLang: string;
   replacement: string;
   category: 'slang' | 'gaming' | 'vtuber-name' | 'custom';
+}
+
+/** A phrase button. A language that is missing is translated when the button is pressed. */
+export interface Phrase {
+  id: string;
+  th?: string;
+  ja?: string;
+  en?: string;
+}
+
+export type HotkeyAction = 'mic' | 'hide';
+
+/** Keys that work while another program is in front. */
+export interface HotkeyStatus {
+  keys: Partial<Record<HotkeyAction, string>>;
+  /** Actions whose key another program already uses. */
+  taken: HotkeyAction[];
+  /** False on a system where the program cannot do this. */
+  works: boolean;
 }
 
 export interface SubtitlePayload {
@@ -138,7 +159,9 @@ export interface OverlayStatus {
 export type WsClientAction =
   | { type: 'ping'; clientTime?: number }
   | { type: 'hello'; role: 'studio' | 'overlay'; obs?: boolean; local?: 'ready' | 'needs_download' | 'unsupported' }
-  | { type: 'transcript_chunk'; text: string; isFinal?: boolean; id?: string; seq?: number; clientTime?: number; translations?: Record<string, string> }
+  /** Said every few seconds. A page that stops saying it is started again by the program. */
+  | { type: 'alive'; mic: boolean }
+  | { type: 'transcript_chunk'; text: string; isFinal?: boolean; id?: string; seq?: number; clientTime?: number; sourceLang?: string; translations?: Record<string, string> }
   | { type: 'translate_result'; requestId: number; target: string; text?: string }
   | { type: 'shown'; id: string; seq: number; translated: boolean; at: number }
   | { type: 'update_style'; payload: Partial<StyleConfig> }
@@ -147,7 +170,11 @@ export type WsClientAction =
   | { type: 'hide_subtitles' }
   | { type: 'clear_subtitles' }
   | { type: 'apply_preset'; presetId: string }
-  | { type: 'update_glossary'; payload: GlossaryItem[] };
+  | { type: 'update_glossary'; payload: GlossaryItem[] }
+  | { type: 'update_hidden_words'; payload: string[] }
+  | { type: 'update_hotkeys'; payload: Partial<Record<HotkeyAction, string>> }
+  /** null goes back to the phrases that come with the studio. */
+  | { type: 'update_phrases'; payload: Phrase[] | null };
 
 export type WsServerEvent =
   | { type: 'pong'; timestamp: number; clientTime?: number }
@@ -162,12 +189,27 @@ export type WsServerEvent =
       engine?: EngineStatus;
       overlay?: OverlayStatus;
       firstRun?: boolean;
+      /** This page took the place of one that broke down while the mic was off. */
+      micOff?: boolean;
+      hiddenWords?: string[];
+      hotkeys?: HotkeyStatus;
+      phrases?: Phrase[] | null;
+      /** The newest lines of this stream, and how many there are in all. */
+      history?: SubtitlePayload[];
+      lines?: number;
+      /** The stream before this one, whose subtitle file can still be saved. */
+      before?: { lines: number; at: number } | null;
     }
   | { type: 'subtitle_live'; payload: SubtitlePayload }
   | { type: 'subtitle_final'; payload: SubtitlePayload }
   | { type: 'style_updated'; payload: StyleConfig }
   | { type: 'language_updated'; payload: TranslationConfig }
   | { type: 'glossary_updated'; payload: GlossaryItem[] }
+  | { type: 'hidden_words_updated'; payload: string[] }
+  | { type: 'hotkeys_updated'; payload: HotkeyStatus }
+  | { type: 'phrases_updated'; payload: Phrase[] | null }
+  /** The key for something only this page can do was pressed. */
+  | { type: 'hotkey'; action: HotkeyAction }
   | { type: 'keys_updated'; payload: Record<ProviderId, KeyStatus> }
   | { type: 'engine_status'; payload: EngineStatus }
   | { type: 'overlay_status'; payload: OverlayStatus }

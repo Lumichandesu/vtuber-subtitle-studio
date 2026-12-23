@@ -10,19 +10,24 @@ import { LanguagePicker } from './components/LanguagePicker';
 import { EnginePanel } from './components/EnginePanel';
 import { AnimeFontCustomizer } from './components/AnimeFontCustomizer';
 import { MicSettings } from './components/MicSettings';
+import { LiveSettings } from './components/LiveSettings';
 import { SoundboardHotkeys } from './components/SoundboardHotkeys';
 import { SubtitleHistoryPanel } from './components/SubtitleHistoryPanel';
 import { Modal } from './components/Modal';
 import { ProChip } from './components/ui';
-import type { TranslationConfig } from './types';
+import { sayPhrase } from './lib/phrases';
+import { steadyTimeout } from './lib/steadyTimer';
+import type { HotkeyAction, TranslationConfig } from './types';
 import type { UILang } from './i18n/translations';
 import { UI_TRANSLATIONS } from './i18n/translations';
 import { LAYOUT_TEXT } from './i18n/layout';
+import { LIVE_TEXT } from './i18n/live';
 // Dialogs are loaded the first time they open, not with the first screen.
 const ObsConnect = lazy(() => import('./components/ObsConnect').then((m) => ({ default: m.ObsConnect })));
 const GlossaryModal = lazy(() => import('./components/GlossaryModal').then((m) => ({ default: m.GlossaryModal })));
 const GuideModal = lazy(() => import('./components/GuideModal').then((m) => ({ default: m.GuideModal })));
 const AboutModal = lazy(() => import('./components/AboutModal').then((m) => ({ default: m.AboutModal })));
+const PhrasesModal = lazy(() => import('./components/PhrasesModal').then((m) => ({ default: m.PhrasesModal })));
 const ManualModal = lazy(() => import('./components/ManualModal').then((m) => ({ default: m.ManualModal })));
 
 export type AppEdition = 'pro' | 'free';
@@ -31,6 +36,8 @@ export const GUMROAD_URL = 'https://lumichandesu.gumroad.com/l/VTuber-Subtitle-S
 
 const EDITION: AppEdition = import.meta.env.VITE_APP_EDITION === 'free' ? 'free' : 'pro';
 const VAD_THRESHOLD = 0.01;
+/** The program looks as often (src-server/src/windows.rs). */
+const ALIVE_MS = 5000;
 const GUIDE_KEY = 'vtuber_guide_done';
 const STUDIO_MIC_KEY = 'vtuber_studio_mic';
 
@@ -50,8 +57,8 @@ function firstTheme(): 'dark' | 'light' {
   return asked === 'dark' ? 'dark' : 'light';
 }
 
-type Tab = 'language' | 'look' | 'mic';
-type Dialog = 'obs' | 'glossary' | 'guide' | 'manual' | 'about' | 'pro' | null;
+type Tab = 'language' | 'look' | 'mic' | 'live';
+type Dialog = 'obs' | 'glossary' | 'phrases' | 'guide' | 'manual' | 'about' | 'pro' | null;
 
 export const App: React.FC = () => {
   const edition = EDITION;
@@ -83,7 +90,8 @@ export const App: React.FC = () => {
     localStorage.setItem('vtuber_ui_lang', lang);
   };
 
-  const server = useServerSync();
+  const onHotkey = useRef((_: HotkeyAction) => {});
+  const server = useServerSync((action) => onHotkey.current(action));
   const { language, sendTranscript, updateLanguage } = server;
 
   const speech = useSpeech({
@@ -129,12 +137,24 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!server.loaded || triedAutoStart.current) return;
     triedAutoStart.current = true;
-    if (dialog === 'guide') return;
+    if (dialog === 'guide' || server.micOff) return;
     navigator.permissions
       ?.query({ name: 'microphone' as PermissionName })
       .then((p) => { if (p.state === 'granted') void start(); })
       .catch(() => {});
-  }, [server.loaded, dialog, start]);
+  }, [server.loaded, server.micOff, dialog, start]);
+
+  const { sayAlive, isConnected } = server;
+  useEffect(() => {
+    if (!isConnected) return;
+    let cancel = () => {};
+    const say = () => {
+      sayAlive(speech.isRecording);
+      cancel = steadyTimeout(say, ALIVE_MS);
+    };
+    say();
+    return () => cancel();
+  }, [isConnected, sayAlive, speech.isRecording]);
 
   const startMic = useCallback(() => {
     void start();
@@ -145,6 +165,10 @@ export const App: React.FC = () => {
   const stopMic = () => {
     stop();
     server.hideSubtitles();
+  };
+
+  onHotkey.current = (action) => {
+    if (action === 'mic') (speech.isRecording ? stopMic : startMic)();
   };
 
   const changeLanguage = (change: Partial<TranslationConfig>) => {
@@ -185,15 +209,16 @@ export const App: React.FC = () => {
     onOpen: () => setDialog('obs'),
   };
 
-  const exportFile = (kind: 'srt' | 'vtt') => {
+  const exportFile = (kind: 'srt' | 'vtt', stream?: 'before') => {
     if (edition === 'free') return openPro();
-    window.location.href = `/api/export/${kind}`;
+    window.location.href = `/api/export/${kind}${stream ? `?stream=${stream}` : ''}`;
   };
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'language', label: l.tabs.language },
     { id: 'look', label: l.tabs.look },
     { id: 'mic', label: l.tabs.mic },
+    { id: 'live', label: LIVE_TEXT[uiLang].tab },
   ];
 
   const proFeatures = [
@@ -225,11 +250,13 @@ export const App: React.FC = () => {
       )}
 
       <main className="flex-1 w-full max-w-[1760px] mx-auto px-4 lg:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 space-y-5 min-w-0">
+        {/* In a narrow window the settings come right under the picture, not after everything else. */}
+        <div className="contents lg:block lg:col-span-7 lg:space-y-5 min-w-0">
           <StagePanel
             language={language}
             isRecording={speech.isRecording}
             problem={speech.problem}
+            silent={speech.silent}
             levelStore={speech.levelStore}
             vadThreshold={VAD_THRESHOLD}
             uiLang={uiLang}
@@ -242,18 +269,24 @@ export const App: React.FC = () => {
             uiLang={uiLang}
             edition={edition}
             sourceLang={language.sourceLang}
-            onTriggerPhrase={(text, translations) => (edition === 'free' ? openPro() : sendTranscript(text, true, { id: `phrase_${Date.now()}`, translations }))}
+            phrases={server.phrases}
+            onSay={(phrase) => {
+              if (edition === 'free') return openPro();
+              const line = sayPhrase(phrase, language.sourceLang, language.targetLangs);
+              if (line) sendTranscript(line.text, true, { ...line, id: `phrase_${Date.now()}` });
+            }}
+            onEdit={() => setDialog(edition === 'free' ? 'pro' : 'phrases')}
           />
           <SubtitleHistoryPanel
             uiLang={uiLang}
             edition={edition}
+            before={server.before}
             onClear={server.clearHistory}
-            onExportSRT={() => exportFile('srt')}
-            onExportVTT={() => exportFile('vtt')}
+            onExport={exportFile}
           />
         </div>
 
-        <section ref={settings} className="lg:col-span-5 panel !p-0 min-w-0" aria-label={l.settingsLabel}>
+        <section ref={settings} className="order-2 lg:order-none lg:col-span-5 panel !p-0 min-w-0" aria-label={l.settingsLabel}>
           <div className="flex border-b border-line px-2" role="tablist" aria-label={l.settingsLabel}>
             {tabs.map((x) => (
               <button key={x.id} type="button" role="tab" id={`tab-${x.id}`} aria-selected={tab === x.id} aria-controls="settings-panel" onClick={() => setTab(x.id)} className="tab">
@@ -278,6 +311,9 @@ export const App: React.FC = () => {
             )}
             {tab === 'look' && (
               <AnimeFontCustomizer style={server.style} presets={server.presets} uiLang={uiLang} onChangeStyle={server.updateStyle} onApplyPreset={server.applyPreset} />
+            )}
+            {tab === 'live' && (
+              <LiveSettings uiLang={uiLang} hotkeys={server.hotkeys} hiddenWords={server.hiddenWords} onChangeHotkeys={server.updateHotkeys} onChangeHiddenWords={server.updateHiddenWords} />
             )}
             {tab === 'mic' && (
               <MicSettings
@@ -323,6 +359,7 @@ export const App: React.FC = () => {
           </Modal>
         )}
         {dialog === 'glossary' && <GlossaryModal isOpen glossary={server.glossary} uiLang={uiLang} onClose={closeDialog} onUpdateGlossary={server.updateGlossary} />}
+        {dialog === 'phrases' && <PhrasesModal phrases={server.phrases} uiLang={uiLang} sourceLang={language.sourceLang} onChange={server.updatePhrases} onClose={closeDialog} />}
         {dialog === 'about' && <AboutModal uiLang={uiLang} edition={edition} onClose={closeDialog} />}
         {dialog === 'manual' && <ManualModal uiLang={uiLang} edition={edition} onClose={closeDialog} />}
         {dialog === 'guide' && server.loaded && (
