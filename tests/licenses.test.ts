@@ -22,6 +22,7 @@ describe('licences', () => {
     }
   });
 
+  // Cargo is asked for the list; the first time on a machine it has to fetch it.
   it('only ships crates whose licence allows it, each with its text', () => {
     const crates = bundledCrates();
     expect(crates.map((p) => p.name)).toEqual(expect.arrayContaining(['ureq', 'rusqlite', 'serde_json', 'windows-sys']));
@@ -31,10 +32,10 @@ describe('licences', () => {
       expect([p.name, p.license]).toEqual([p.name, expect.stringMatching(/\bMIT\b|^Zlib$|^BSD-3-Clause$/)]);
       expect(p.text).toMatch(/copyright|permission is hereby granted/i);
     }
-  });
+  }, 120_000);
 
   it('puts them all in the notices, with the font', () => {
     const text = thirdPartyNotices();
     for (const part of ['react 19', 'Kanit font', 'ureq 3', 'SQLite', 'The Rust Project Contributors', 'mingw-w64']) expect(text).toContain(part);
-  });
+  }, 120_000);
 });

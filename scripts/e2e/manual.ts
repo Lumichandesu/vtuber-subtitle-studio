@@ -71,7 +71,11 @@ function draw(marks: { box: number[]; from: string; arrow?: number; along?: numb
 }
 
 async function save(page: Page, clip: { x: number; y: number; width: number; height: number }, file: string) {
-  const { data } = await page.send('Page.captureScreenshot', { format: 'webp', quality: 82, clip: { ...clip, scale: 1 } });
+  // Chrome takes no picture of a window it does not paint, and does not say so.
+  const { data } = await Promise.race([
+    page.send('Page.captureScreenshot', { format: 'webp', quality: 82, clip: { ...clip, scale: 1 } }),
+    Bun.sleep(20_000).then(() => { throw new Error(`no picture for ${path.basename(file)} within 20 s`); }),
+  ]);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, Buffer.from(data, 'base64'));
   console.log(`      ${path.relative(repo, file)}  ${Math.round(clip.width)} x ${Math.round(clip.height)}, ${Math.round(fs.statSync(file).size / 1024)} KB`);
@@ -137,7 +141,7 @@ const LINES = [
 async function studio() {
   const app = await startApp(repo);
   const browser = await launchBrowser(findBrowser('chrome')!, {
-    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--window-size=1500,1000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars'],
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--window-size=1500,1000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--hide-scrollbars'],
   });
   const page = await browser.newPage();
   const settings = (language: object) => fetch(`${app.base}/api/config/language`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(language) });
