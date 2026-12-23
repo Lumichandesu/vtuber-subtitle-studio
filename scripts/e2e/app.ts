@@ -25,6 +25,15 @@ export async function startApp(root: string, settings: Record<string, unknown> =
   throw new Error('the server did not start');
 }
 
+/** The flags the program at `root` starts its browser with, so that a measurement runs under the same ones. */
+export function browserFlags(root: string): string[] {
+  const source = path.join(root, 'src-server', 'src', 'windows.rs');
+  // Up to 1.0.7 they were in the C# launcher.
+  if (!fs.existsSync(source)) return ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+  const list = /const BROWSER_FLAGS: &\[&str\] = &\[([\s\S]*?)\];/.exec(fs.readFileSync(source, 'utf-8'))![1];
+  return [...list.matchAll(/^\s*"(--[^"]+)"/gm)].map((m) => m[1]);
+}
+
 /** Presses the first visible button, tab or link whose text holds `text`, with a real mouse click. */
 export async function click(page: Page, text: string | RegExp, within = 'body'): Promise<void> {
   const test = typeof text === 'string' ? `(s) => s.includes(${JSON.stringify(text)})` : `(s) => ${text}.test(s)`;

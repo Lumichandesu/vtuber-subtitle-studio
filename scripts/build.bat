@@ -10,6 +10,13 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+where cargo >nul 2>nul
+if %errorlevel% neq 0 (
+    echo Rust is not installed. Get it from https://rustup.rs and run this again.
+    pause
+    exit /b 1
+)
+
 call bun install --frozen-lockfile || goto failed
 call bun run package --edition free --no-installer || goto failed
 

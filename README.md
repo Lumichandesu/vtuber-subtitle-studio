@@ -8,7 +8,7 @@
 
 VTuber Subtitle Studio turns your microphone into live subtitles on stream. It listens to what you say, writes it out, translates it, and shows both in OBS Studio through a transparent browser source. It was made for VTubers and streamers who talk in Thai, Japanese or English and want viewers in the other languages to follow along.
 
-It runs on your own Windows PC and only listens on `127.0.0.1`, so nothing is exposed to your network.
+It runs on your own Windows PC and only listens on `127.0.0.1`, so nothing is exposed to your network. The program itself is one small file written in Rust; the installer is under 5 MB.
 
 ## What it does
 
@@ -17,13 +17,17 @@ It runs on your own Windows PC and only listens on `127.0.0.1`, so nothing is ex
 - Your own key for Google Gemini, Google Cloud Translation or OpenAI (Pro), tested before it is saved.
 - One button that adds the subtitles to OBS. Dragging a label into OBS or pasting an address works too.
 - Subtitle styling: font, size, colour, outline and glow. The picture in the studio is the real subtitle page, so OBS shows the same.
-- A guide on the first start and a manual inside the program, in Thai, Japanese and English.
+- A guide on the first start, and a manual inside the program with numbered pictures of what to press, in Thai, Japanese and English.
 
 ## What you need
 
 - 64-bit Windows 10 or 11 and OBS Studio.
 - Google Chrome 138 or later for the free translator. With only Microsoft Edge the program runs, but Edge has that translator on some PCs only.
 - An internet connection: the browser's own speech recognition works online.
+
+## On a slow PC
+
+@@PC@@
 
 ## Free and Pro editions
 
@@ -59,14 +63,14 @@ Get-FileHash .\VTuber-Subtitle-Studio-Setup.exe
 
 ## Run it from source
 
-You need [Bun](https://bun.sh) 1.3 or newer.
+You need [Rust](https://rustup.rs) for the program and [Bun](https://bun.sh) 1.3 or newer for its pages. On Linux the program needs the OpenSSL headers (`libssl-dev`).
 
 ```bash
 git clone https://github.com/Lumichandesu/vtuber-subtitle-studio.git
 cd vtuber-subtitle-studio
 bun install
 VITE_APP_EDITION=free bun run build:ui
-bun run start
+bun run dev
 ```
 
 Open the address it prints (`http://127.0.0.1:18890` unless that port is taken) in Chrome. In OBS, press the button in the studio, or add a Browser Source with the same address and `/overlay` at the end, 1920 by 1080.
@@ -77,14 +81,16 @@ Open the address it prints (`http://127.0.0.1:18890` unless that port is taken) 
 bun run package --edition free
 ```
 
-This makes the program folder in `dist/windows-free` and an installer in `release/build`. It works on Windows and on Linux. Besides Bun it needs [NSIS](https://nsis.sourceforge.io) for the installer, and on Linux the `mono-devel` package for the launcher. Next to the installer it writes the SHA-256 of the file, for the download page.
+This makes the program folder in `dist/windows-free` and an installer in `release/build`. It works on Windows and on Linux. Besides Rust and Bun it needs [NSIS](https://nsis.sourceforge.io) for the installer, and on Linux the `gcc-mingw-w64-x86-64` package and `rustup target add x86_64-pc-windows-gnu`. Next to the installer it writes the SHA-256 of the file, for the download page.
 
 ## Tests
 
-- `bun test` and `bun run typecheck`: run on every pull request.
+- `bun run test` (the program's own tests in Rust, then those of its pages) and `bun run typecheck`: run on every pull request.
 - `bun scripts/e2e/tour.ts`: goes through the studio in Chrome, with `--obs` in a real OBS as well.
 - `bun scripts/e2e/installer.ts`: installs, runs, updates and removes the program.
 - `bun scripts/e2e/latency.ts`: measures the time from speaking to the subtitle on screen. Results are in [PERF-REPORT.md](PERF-REPORT.md).
+- `bun scripts/e2e/load.ts`: measures the processor and memory the program, its browser and its page in OBS take.
+- `bun scripts/e2e/manual.ts`: takes the pictures of the manual from the running program and makes the PDF files.
 
 ## Settings for special cases
 
@@ -98,7 +104,7 @@ This makes the program folder in `dist/windows-free` and an installer in `releas
 
 ## Built with
 
-Bun, Elysia, React 19, Vite and Tailwind CSS. The launcher is C# for the .NET Framework that comes with Windows.
+The program (`src-server`) is Rust: tray icon, local server, translation services, history and settings in one file, without an async runtime. Its pages (`src-ui`) are React 19 with Vite and Tailwind CSS, shown by the Chrome or Edge that is already on the PC, so no second browser is shipped. Bun builds and tests the pages.
 
 ## Licence
 
