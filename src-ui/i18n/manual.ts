@@ -12,7 +12,7 @@ export type PictureId =
   | 'main'
   | 'obs-ways' | 'obs-menu' | 'obs-websocket' | 'obs-done'
   | 'translator' | 'key'
-  | 'mic' | 'look'
+  | 'mic' | 'look' | 'live'
   | 'phrases' | 'glossary' | 'export'
   | 'status';
 
@@ -64,7 +64,7 @@ const th: ManualSection[] = [
         'ไฟสามดวง ไมค์ ตัวแปล OBS เขียวครบคือพร้อม ดวงไหนไม่เขียวให้กดที่ดวงนั้น',
         'ภาพที่คนดูเห็น',
         'เริ่มหรือหยุดฟังไมค์',
-        'ตั้งภาษา หน้าตาซับ และไมค์',
+        'ตั้งภาษา หน้าตาซับ ไมค์ และปุ่มลัด',
         'ทุกประโยคที่พูดไปแล้ว',
         'ต่อกับ OBS',
       ] },
@@ -113,17 +113,25 @@ const th: ManualSection[] = [
   {
     id: 'look', title: 'หน้าตาซับ',
     blocks: [
-      { pic: 'look', alt: 'แท็บหน้าตาซับ', points: ['กดเลือกแบบสำเร็จ', 'เปลี่ยนฟอนต์', 'ปรับขนาดและขอบ', 'ปรับสี', 'ตั้งว่ากี่วินาทีซับหายไป ซ้ายสุดคือค้างไว้'] },
+      { pic: 'look', alt: 'แท็บหน้าตาซับ', points: ['กดเลือกแบบสำเร็จ', 'เปลี่ยนฟอนต์', 'ปรับขนาดและขอบ', 'ปรับสี', 'กดเลือกว่าให้ซับอยู่ตรงไหนของจอ', 'ตั้งว่ากี่วินาทีซับหายไป ซ้ายสุดคือค้างไว้'] },
       { p: 'ปรับแล้วเห็นผลทันทีทั้งในภาพตัวอย่างและใน OBS' },
+    ],
+  },
+  {
+    id: 'live', title: 'ระหว่างไลฟ์',
+    blocks: [
+      { pic: 'live', alt: 'แท็บระหว่างไลฟ์', points: ['กดปุ่มนี้ แล้วกดปุ่มบนคีย์บอร์ดที่อยากใช้เปิดปิดไมค์ ใช้ได้แม้อยู่ในเกม', 'ปุ่มเอาซับลงจากจอทันที', 'พิมพ์คำที่ห้ามขึ้นจอ เช่น ชื่อจริง', 'กดเพิ่ม คำนั้นจะกลายเป็น ***'] },
+      { p: 'คำที่ซ่อนไว้หายจากทั้งซับ คำแปล และไฟล์ซับ แต่คนดูยังได้ยินเสียงคุณพูด' },
     ],
   },
   {
     id: 'pro', title: 'ปุ่มประโยคลัด พจนานุกรม และไฟล์ซับ', pro: true,
     blocks: [
-      { pic: 'phrases', alt: 'ปุ่มประโยคลัด', points: ['กดหนึ่งครั้ง ประโยคและคำแปลขึ้นจอทันที'] },
+      { pic: 'phrases', alt: 'ปุ่มประโยคลัด', points: ['กดหนึ่งครั้ง ประโยคและคำแปลขึ้นจอทันที', 'กดแก้ประโยค เพื่อใส่ประโยคของคุณเอง'] },
       { pic: 'glossary', alt: 'พจนานุกรมคำเฉพาะ', points: ['คำที่คุณพูด เช่น ชื่อช่อง', 'คำที่อยากให้ขึ้นจอ', 'กดเพิ่ม'] },
       { pic: 'export', alt: 'ปุ่มส่งออกไฟล์ซับ', points: ['กดเพื่อเก็บทุกประโยคเป็นไฟล์ซับ ใช้ในโปรแกรมตัดต่อได้'] },
-      { p: 'เวลาในไฟล์นับจากประโยคแรก ให้เลื่อนไฟล์ให้ตรงกับคลิป และเก็บไฟล์ก่อนปิดโปรแกรม เพราะปิดแล้วประวัติจะหาย' },
+      { p: 'เวลาในไฟล์นับจากประโยคแรก ให้เลื่อนไฟล์ให้ตรงกับคลิป' },
+      { p: 'ลืมเก็บก่อนปิดโปรแกรมก็ไม่เป็นไร ซับของสตรีมก่อนหน้ารออยู่ใต้ประวัติคำพูด เก็บไว้ให้หนึ่งสตรีม' },
     ],
   },
   {
@@ -147,6 +155,8 @@ const th: ManualSection[] = [
       { problem: 'ในโปรแกรมมีซับ แต่ใน OBS ไม่มี', fix: 'เลื่อน Subtitle Studio ขึ้นบนสุดในช่อง Sources ของฉากนั้น' },
       { problem: 'ลากไปวางใน OBS ไม่ได้', fix: 'ปิด OBS แล้วเปิดใหม่แบบปกติ ไม่ใช่ Run as administrator หรือใช้ปุ่มแทน' },
       { problem: 'ซับขึ้นช้า', fix: 'ใต้ภาพตัวอย่างมีเวลาที่วัดจริง ถ้าคำแปลช้า ลองใช้ "แปลในเครื่อง" ถ้าคำพูดเองขึ้นช้า ให้ดูอินเทอร์เน็ต' },
+      { problem: 'หน้าโปรแกรมค้างหรือล้มกลางไลฟ์', fix: 'รอไม่เกินครึ่งนาที โปรแกรมจะเปิดใหม่ให้เองหลังเกม ประโยคที่พูดไปแล้วยังอยู่ครบ' },
+      { problem: 'ไมค์หลุด', fix: 'เสียบกลับ แล้วโปรแกรมจะฟังต่อเอง ระหว่างนั้นถ้ามีไมค์ตัวอื่น โปรแกรมจะใช้ตัวนั้นแทน' },
       { problem: 'อยากแน่ใจว่าไฟล์ติดตั้งเป็นตัวจริง', fix: 'เปิด PowerShell ในโฟลเดอร์ที่โหลดไฟล์ พิมพ์ Get-FileHash ตามด้วยชื่อไฟล์ ตัวเลขต้องตรงกับในหน้าดาวน์โหลด ถ้าไม่ตรง อย่าเปิด' },
     ],
   },
@@ -157,7 +167,7 @@ const th: ManualSection[] = [
         'เสียงพูด: Chrome ส่งไปให้ Google ถอดเป็นข้อความ',
         'ข้อความที่แปล: แปลในเครื่อง ไม่ออกไปไหน ถ้าใช้คีย์ของตัวเอง จะส่งไปบริการที่คุณเลือก',
         'API key: เก็บใน Windows Credential Manager ของคุณ ส่งไปเฉพาะบริการนั้น ไม่แสดงใน OBS',
-        'การตั้งค่าและคำแปลเก่า: อยู่ใน %LOCALAPPDATA%\\VTuber Subtitle Studio',
+        'การตั้งค่า คำแปลเก่า และซับของสตรีมล่าสุดสองครั้ง: อยู่ใน %LOCALAPPDATA%\\VTuber Subtitle Studio',
         'โปรแกรมไม่เก็บสถิติการใช้งาน และรับการเชื่อมต่อจากเครื่องนี้เท่านั้น',
       ] },
       { p: 'ถอนโปรแกรมได้ที่ Settings > Apps ของ Windows ตอนถอนเลือกได้ว่าจะลบข้อมูลพวกนี้ด้วยไหม' },
@@ -207,7 +217,7 @@ const en: ManualSection[] = [
         'Three lights: mic, translator, OBS. All green means ready. If one is not, press it',
         'What your viewers see',
         'Start or stop the mic',
-        'Languages, subtitle look and mic',
+        'Languages, subtitle look, mic and keys',
         'Everything you have said',
         'Connect to OBS',
       ] },
@@ -256,17 +266,25 @@ const en: ManualSection[] = [
   {
     id: 'look', title: 'Subtitle look',
     blocks: [
-      { pic: 'look', alt: 'The Subtitle look tab', points: ['Pick a ready-made look', 'Change the font', 'Size and outline', 'Colours', 'After how many seconds the line goes. Fully left keeps it'] },
+      { pic: 'look', alt: 'The Subtitle look tab', points: ['Pick a ready-made look', 'Change the font', 'Size and outline', 'Colours', 'Where on the screen the subtitles stand', 'After how many seconds the line goes. Fully left keeps it'] },
       { p: 'You see each change at once, in the picture and in OBS.' },
+    ],
+  },
+  {
+    id: 'live', title: 'On stream',
+    blocks: [
+      { pic: 'live', alt: 'The On stream tab', points: ['Press here, then the key that should turn the mic on and off. It works inside a game', 'A key that takes the subtitles off the screen at once', 'Type a word that must never show, such as your real name', 'Press Add. It turns into ***'] },
+      { p: 'A hidden word is gone from the subtitles, the translations and the subtitle file. Viewers still hear you say it.' },
     ],
   },
   {
     id: 'pro', title: 'Quick phrases, dictionary and subtitle files', pro: true,
     blocks: [
-      { pic: 'phrases', alt: 'Quick phrases', points: ['One press puts the line and its translations on screen'] },
+      { pic: 'phrases', alt: 'Quick phrases', points: ['One press puts the line and its translations on screen', 'Press Edit to put in your own'] },
       { pic: 'glossary', alt: 'The term dictionary', points: ['A word you say, such as your channel name', 'How it should show', 'Press Add'] },
       { pic: 'export', alt: 'The export buttons', points: ['Saves everything you said as a subtitle file for your video editor'] },
-      { p: 'Times in the file count from your first line, so slide it to match your clip. Save it before you close the program, because closing clears the history.' },
+      { p: 'Times in the file count from your first line, so slide it to match your clip.' },
+      { p: 'Closed the program without saving? The subtitles of your last stream wait under the history. One stream is kept.' },
     ],
   },
   {
@@ -290,6 +308,8 @@ const en: ManualSection[] = [
       { problem: 'Subtitles show here but not in OBS', fix: 'Move Subtitle Studio to the top of Sources in that scene.' },
       { problem: 'I cannot drag it into OBS', fix: 'Close OBS and open it the normal way, not with Run as administrator, or use the button.' },
       { problem: 'Subtitles are slow', fix: 'Under the picture you see the measured time. If the translation is slow, try "On this PC". If your own words are slow to show, check your internet.' },
+      { problem: 'The program hangs or crashes in the middle of a stream', fix: 'Wait up to half a minute. It opens again by itself behind your game, and no line is lost.' },
+      { problem: 'The mic came unplugged', fix: 'Plug it back in and it goes on by itself. Until then another mic stands in, if there is one.' },
       { problem: 'I want to be sure the installer is the real one', fix: 'Open PowerShell in your download folder and type Get-FileHash and the file name. The number must match the one on the download page. If it does not, do not open the file.' },
     ],
   },
@@ -300,7 +320,7 @@ const en: ManualSection[] = [
         'Your voice: Chrome sends it to Google, which turns it into text',
         'Translated text: stays on your PC. With your own key it goes to the service you chose',
         'API keys: kept in your Windows Credential Manager, sent only to that service, never shown in OBS',
-        'Settings and past translations: in %LOCALAPPDATA%\\VTuber Subtitle Studio',
+        'Settings, past translations and the subtitles of your last two streams: in %LOCALAPPDATA%\\VTuber Subtitle Studio',
         'The program collects no usage statistics and accepts connections from this PC only',
       ] },
       { p: 'Remove the program under Settings > Apps in Windows. It asks if this data should go too.' },
@@ -350,7 +370,7 @@ const ja: ManualSection[] = [
         'マイク、翻訳、OBS の 3 つのランプ。全部緑なら準備完了。緑でないものを押すと直せます',
         '視聴者に見える画面',
         'マイクの開始と停止',
-        '言語、字幕の見た目、マイクの設定',
+        '言語、字幕の見た目、マイク、キーの設定',
         '話した内容の一覧',
         'OBS に接続',
       ] },
@@ -399,17 +419,25 @@ const ja: ManualSection[] = [
   {
     id: 'look', title: '字幕の見た目',
     blocks: [
-      { pic: 'look', alt: '字幕の見た目のタブ', points: ['用意されたデザインを選ぶ', 'フォントを変える', '大きさと縁取り', '色', '何秒で字幕を消すか。左端なら消えません'] },
+      { pic: 'look', alt: '字幕の見た目のタブ', points: ['用意されたデザインを選ぶ', 'フォントを変える', '大きさと縁取り', '色', '画面のどこに字幕を出すか', '何秒で字幕を消すか。左端なら消えません'] },
       { p: '変更はプレビューと OBS にすぐ反映されます。' },
+    ],
+  },
+  {
+    id: 'live', title: '配信中',
+    blocks: [
+      { pic: 'live', alt: '配信中のタブ', points: ['ここを押してから、マイクのオン・オフに使うキーを押す。ゲーム中も使えます', '字幕をすぐ画面から消すキー', '本名など、画面に出したくない言葉を入力', '追加を押すと *** になります'] },
+      { p: '隠した言葉は字幕、翻訳、字幕ファイルから消えますが、声は視聴者に聞こえます。' },
     ],
   },
   {
     id: 'pro', title: 'ワンクリック字幕、辞書、字幕ファイル', pro: true,
     blocks: [
-      { pic: 'phrases', alt: 'ワンクリック字幕', points: ['一度押すと、文と翻訳がすぐ画面に出ます'] },
+      { pic: 'phrases', alt: 'ワンクリック字幕', points: ['一度押すと、文と翻訳がすぐ画面に出ます', '「編集」で自分の文を入れられます'] },
       { pic: 'glossary', alt: '用語辞書', points: ['話す言葉（チャンネル名など）', '画面に出したい言葉', '追加を押す'] },
       { pic: 'export', alt: '書き出しボタン', points: ['話した内容を字幕ファイルとして保存。編集ソフトで使えます'] },
-      { p: '時刻は最初の一文から数えるので、動画に合わせてずらしてください。閉じると履歴が消えるため、その前に保存してください。' },
+      { p: '時刻は最初の一文から数えるので、動画に合わせてずらしてください。' },
+      { p: '保存し忘れて閉じても大丈夫です。前回の配信の字幕が履歴の下に残っています（1 回分）。' },
     ],
   },
   {
@@ -433,6 +461,8 @@ const ja: ManualSection[] = [
       { problem: 'アプリには出るが OBS に出ない', fix: 'そのシーンのソースで Subtitle Studio を一番上に移動してください。' },
       { problem: 'OBS へドラッグできない', fix: 'OBS を閉じ、管理者としてではなく普通に開き直すか、ボタンを使ってください。' },
       { problem: '字幕が遅い', fix: '画面の下に実測時間が出ます。翻訳が遅いときは「この PC で翻訳」を試し、言葉自体が遅いときはネット環境を確認してください。' },
+      { problem: '配信中に画面が固まった、落ちた', fix: '30 秒ほど待つと、ゲームの後ろで自動的に開き直します。それまでの字幕は残っています。' },
+      { problem: 'マイクが抜けた', fix: '挿し直せば自動で再開します。その間は、別のマイクがあればそちらを使います。' },
       { problem: 'インストーラーが本物か確かめたい', fix: 'ダウンロードしたフォルダーで PowerShell を開き、Get-FileHash に続けてファイル名を入力します。ダウンロードページの数字と違うときは開かないでください。' },
     ],
   },
@@ -443,7 +473,7 @@ const ja: ManualSection[] = [
         '声：Chrome が Google に送り、文字にします',
         '翻訳する文章：PC の外に出ません。自分のキーを使うと、選んだサービスに送られます',
         'API キー：Windows の資格情報マネージャーに保存し、そのサービスにだけ送ります。OBS には表示しません',
-        '設定と過去の翻訳：%LOCALAPPDATA%\\VTuber Subtitle Studio にあります',
+        '設定、過去の翻訳、直近 2 回の配信の字幕：%LOCALAPPDATA%\\VTuber Subtitle Studio にあります',
         '利用統計は集めず、この PC からの接続だけを受け付けます',
       ] },
       { p: '削除は Windows の「設定 > アプリ」から。これらのデータも消すか選べます。' },

@@ -359,8 +359,11 @@ impl Server {
                 "/api/presets" => json!(core().settings.presets()),
                 "/api/glossary" => json!(core().settings.glossary()),
                 "/api/subtitles" => json!(core().session.lines().map(|l| l.to_json()).collect::<Vec<_>>()),
-                "/api/export/srt" => return download(export::srt(core().session.lines()), "text/plain; charset=utf-8", "srt"),
-                "/api/export/vtt" => return download(export::vtt(core().session.lines()), "text/vtt; charset=utf-8", "vtt"),
+                "/api/export/srt" | "/api/export/vtt" => {
+                    let core = core();
+                    let lines = if req.query == "stream=before" { core.before.lines() } else { core.session.lines() };
+                    return if req.path.ends_with("srt") { download(export::srt(lines), "text/plain; charset=utf-8", "srt") } else { download(export::vtt(lines), "text/vtt; charset=utf-8", "vtt") };
+                }
                 "/api/license" => return self.first_text(0..2),
                 "/api/notices" => return self.first_text(2..4),
                 "/overlay" => return Self::overlay(),
@@ -538,6 +541,7 @@ impl Server {
                 };
                 lock(&app.core).local_is(page, state);
             }
+            "alive" => lock(&app.core).alive(page, m["mic"] == true),
             "transcript_chunk" => {
                 let text = short(m["text"].as_str().unwrap_or_default(), 2000);
                 if text.is_empty() {
@@ -548,6 +552,7 @@ impl Server {
                 let heard = Heard {
                     id: m["id"].as_str().map(|s| short(s, 100)).filter(|s| !s.is_empty()),
                     seq: m["seq"].as_i64(),
+                    source: m["sourceLang"].as_str().filter(|l| LANGS.contains(l)).map(String::from),
                     client_time: m["clientTime"].as_f64().map(|t| t as i64),
                     translations: Some(given).filter(|g| !g.is_empty()),
                 };
@@ -569,6 +574,9 @@ impl Server {
                     app.change_glossary(items.clone());
                 }
             }
+            "update_hidden_words" => app.change_hidden_words(&m["payload"]),
+            "update_phrases" => app.change_phrases(&m["payload"]),
+            "update_hotkeys" => app.change_hotkeys(&m["payload"]),
             "hide_subtitles" => lock(&app.core).hide(),
             "clear_subtitles" => lock(&app.core).clear(),
             _ => {}

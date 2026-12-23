@@ -4,6 +4,7 @@ import { useLocalFonts } from '../hooks/useLocalFonts';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import { LAYOUT_TEXT } from '../i18n/layout';
+import { LIVE_TEXT } from '../i18n/live';
 
 interface AnimeFontCustomizerProps {
   style: StyleConfig;
@@ -67,6 +68,32 @@ const Swatch: React.FC<SwatchProps> = ({ id, label, value, onChange }) => (
     </span>
   </label>
 );
+
+/** Where on the screen the subtitles stand: a small screen with six places to press. */
+const PlacePicker: React.FC<{ style: StyleConfig; uiLang: UILang; onChange: (change: Partial<StyleConfig>) => void }> = ({ style, uiLang, onChange }) => {
+  const p = LIVE_TEXT[uiLang].place;
+  const now = { vertical: style.vertical ?? 'bottom', alignment: style.alignment };
+  return (
+    <div className="flex items-center justify-between gap-4" role="group" aria-labelledby="place-label">
+      <span id="place-label" className="text-xs text-ink">
+        {p.title}
+        <span className="hint block">{p[now.vertical]}, {p[now.alignment]}</span>
+      </span>
+      <div className="grid grid-cols-3 gap-x-1 gap-y-4 p-1.5 rounded-lg border-[1.5px] border-line-strong bg-surface">
+        {(['top', 'bottom'] as const).flatMap((vertical) => (['left', 'center', 'right'] as const).map((alignment) => (
+          <button
+            key={vertical + alignment}
+            type="button"
+            aria-label={`${p[vertical]}, ${p[alignment]}`}
+            aria-pressed={now.vertical === vertical && now.alignment === alignment}
+            onClick={() => onChange({ vertical, alignment })}
+            className="place"
+          />
+        )))}
+      </div>
+    </div>
+  );
+};
 
 export const AnimeFontCustomizer: React.FC<AnimeFontCustomizerProps> = ({
   style,
@@ -177,6 +204,7 @@ export const AnimeFontCustomizer: React.FC<AnimeFontCustomizerProps> = ({
       {/* Display behaviour */}
       <div className="box space-y-3">
         <span className="box-title">{t.displayGroupLabel}</span>
+        <PlacePicker style={style} uiLang={uiLang} onChange={onChangeStyle} />
         <Slider
           id="s-fade"
           label={t.autoFade}

@@ -258,3 +258,16 @@ such a pair should cost about as much as two translations.
 7. No sound output is opened for the level meter unless studio sound is on.
 
 A real, slow PC with a graphics card has not been measured. Drawing costs less there than on this runner.
+
+# 1.0.9 against 1.0.8
+
+Measured on 2026-12-23 the same way, two rounds in turns on one machine, to see that the new features cost nothing.
+The differences are no larger than those between two rounds of one version.
+
+| Behind a full-screen game, with OBS | 1.0.8 | 1.0.9 |
+|---|---|---|
+| Mic off | 180 to 185 MB, 0.1 to 0.4 % | 182 to 184 MB, 0.1 to 0.2 % |
+| Listening to a quiet room | 187 to 192 MB, 3.7 to 5.2 % | 190 to 194 MB, 3.8 to 4.8 % |
+| Someone talks without a break, two translations | 227 to 254 MB, 7.7 to 11.2 % | 247 to 252 MB, 7.3 to 7.5 % |
+| The sentence with its translations after the end of speech | 126 to 140 ms | 106 to 131 ms |
+| The same with everything on one core | 111 to 203 ms | 107 to 127 ms |

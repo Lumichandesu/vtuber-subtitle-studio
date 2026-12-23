@@ -1,77 +1,60 @@
 import React from 'react';
-import { Megaphone } from 'lucide-react';
+import { Megaphone, Pencil } from 'lucide-react';
+import type { Phrase } from '../types';
+import { FIRST_PHRASES } from '../lib/phrases';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
+import { LIVE_TEXT } from '../i18n/live';
 import type { AppEdition } from '../App';
 import { ProChip } from './ui';
 
 interface SoundboardHotkeysProps {
   uiLang: UILang;
-  edition?: AppEdition;
+  edition: AppEdition;
   sourceLang: string;
-  onTriggerPhrase: (text: string, translations: Record<string, string>) => void;
+  /** null for the ones that come with the studio. */
+  phrases: Phrase[] | null;
+  onSay: (phrase: Phrase) => void;
+  onEdit: () => void;
 }
 
-interface QuickPhrase {
-  labelTh: string;
-  labelJa: string;
-  labelEn: string;
-  jp: string;
-  th: string;
-  en: string;
-}
-
-const QUICK_PHRASES: QuickPhrase[] = [
-  { labelTh: 'สวัสดี', labelJa: 'こんにちは', labelEn: 'Hello', jp: 'こんにちは！', th: 'สวัสดีค่า!', en: 'Hello everyone!' },
-  { labelTh: 'ขอบคุณ', labelJa: 'ありがとう', labelEn: 'Thank you', jp: 'ありがとうございます！', th: 'ขอบคุณมากๆ เลยนะคะ!', en: 'Thank you so much!' },
-  { labelTh: 'ขอบคุณสำหรับวันนี้', labelJa: 'お疲れ様', labelEn: 'Good work', jp: 'お疲れ様でした！', th: 'ขอบคุณสำหรับวันนี้นะคะ', en: 'Good work today / GG!' },
-  { labelTh: 'เย้ ชนะแล้ว!', labelJa: 'やったー！', labelEn: 'We won!', jp: 'やったー！勝った！', th: 'เย้! ชนะแล้ววว!', en: 'Yay! We won!' },
-  { labelTh: '55555+ (ขำ)', labelJa: '草ｗｗｗ', labelEn: 'LOL so funny', jp: '草ｗｗｗ', th: '55555+ ขำมาก', en: 'LOL so funny!' },
-  { labelTh: 'น่ารักจัง', labelJa: 'かわいい', labelEn: 'So cute', jp: 'かわいい！', th: 'น่ารักมากๆ เลย!', en: 'So cute!' },
-  { labelTh: 'ช่วยด้วยยย', labelJa: '助けてー！', labelEn: 'Help me', jp: '助けてー！', th: 'ช่วยด้วยยย!', en: 'Help me please!' },
-  { labelTh: 'เล่นดีมาก GG', labelJa: 'ナイスGG', labelEn: 'Nice GG', jp: 'ナイスプレイ！GG！', th: 'เล่นดีมาก GG จ้า!', en: 'Nice play! Good game!' },
-];
-
-export const SoundboardHotkeys: React.FC<SoundboardHotkeysProps> = ({
-  uiLang,
-  edition = 'pro',
-  sourceLang,
-  onTriggerPhrase,
-}) => {
-  const t = UI_TRANSLATIONS[uiLang] || UI_TRANSLATIONS.th;
+/** One press puts a phrase on screen. */
+export const SoundboardHotkeys: React.FC<SoundboardHotkeysProps> = ({ uiLang, edition, sourceLang, phrases, onSay, onEdit }) => {
+  const t = UI_TRANSLATIONS[uiLang];
+  const l = LIVE_TEXT[uiLang].phrases;
+  const items = phrases ?? FIRST_PHRASES;
+  const texts = (p: Phrase) => [uiLang, sourceLang as UILang, 'th', 'ja', 'en'].map((x) => p[x as UILang]).filter(Boolean) as string[];
 
   return (
-    <section className="panel space-y-3" aria-labelledby="phrases-title">
+    <section className="order-3 lg:order-none min-w-0 panel space-y-3" aria-labelledby="phrases-title">
       <div className="panel-head">
         <div className="flex items-center gap-2.5 min-w-0">
           <Megaphone className="w-4 h-4 shrink-0" aria-hidden="true" />
           <h2 id="phrases-title" className="text-[0.9375rem] font-semibold text-ink">{t.soundboardTitle}</h2>
           {edition === 'free' && <ProChip />}
+          <span className="hint truncate hidden sm:inline">{t.soundboardSub}</span>
         </div>
-        <span className="hint text-right">{t.soundboardSub}</span>
+        <button type="button" onClick={onEdit} className="btn btn-secondary btn-sm">
+          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{l.edit}</span>
+        </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        {QUICK_PHRASES.map((phrase, idx) => {
-          const displayTitle = uiLang === 'ja' ? phrase.labelJa : uiLang === 'en' ? phrase.labelEn : phrase.labelTh;
-          const displaySub = uiLang === 'ja' ? phrase.jp : uiLang === 'en' ? phrase.en : phrase.th;
-
-          const said = { ja: phrase.jp, th: phrase.th, en: phrase.en };
-
-          return (
-            <button
-              key={idx}
-              type="button"
-              // The line itself is in the language being spoken; the others are its translations.
-              onClick={() => onTriggerPhrase(said[sourceLang as 'th'] ?? phrase.jp, said)}
-              className="tile !px-2.5 !py-2 min-w-0"
-            >
-              <span className="tile-title block truncate">{displayTitle}</span>
-              <span className="tile-desc block truncate">{displaySub}</span>
-            </button>
-          );
-        })}
-      </div>
+      {items.length === 0 ? (
+        <p className="py-5 text-center text-sm text-muted rounded-xl border border-dashed border-line-strong">{l.empty}</p>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {items.map((phrase) => {
+            const [title, second] = [...new Set(texts(phrase))];
+            return (
+              <button key={phrase.id} type="button" onClick={() => onSay(phrase)} className="tile !px-2.5 !py-2 min-w-0" title={title}>
+                <span className="tile-title block truncate">{title}</span>
+                {second && <span className="tile-desc block truncate">{second}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 };

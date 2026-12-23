@@ -47,7 +47,14 @@ export async function click(page: Page, text: string | RegExp, within = 'body'):
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   })()`;
   await page.waitFor(find, 8000).catch(() => { throw new Error(`nothing to press with the text ${text}`); });
-  const at = await page.eval<{ x: number; y: number }>(find);
+  // The page may still be moving, with lines that come in above.
+  let at = await page.eval<{ x: number; y: number }>(find);
+  for (let i = 0; i < 20; i++) {
+    await Bun.sleep(40);
+    const now = await page.eval<{ x: number; y: number }>(find);
+    if (now?.x === at?.x && now?.y === at?.y) break;
+    at = now;
+  }
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
   }

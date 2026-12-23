@@ -48,6 +48,26 @@ impl Line {
         }
         out
     }
+
+    /// The other way round, for a line that was kept on disk.
+    pub fn from_json(v: &Value) -> Option<Line> {
+        let text = |k: &str| v[k].as_str().map(String::from);
+        Some(Line {
+            id: text("id")?,
+            seq: v["seq"].as_i64()?,
+            translated_seq: v["translatedSeq"].as_i64()?,
+            timestamp: v["timestamp"].as_i64()?,
+            ended_at: v["endedAt"].as_i64(),
+            source_lang: text("sourceLang")?,
+            target_langs: v["targetLangs"].as_array()?.iter().filter_map(|l| l.as_str().map(String::from)).collect(),
+            text: text("rawText")?,
+            translations: v["translations"].as_object()?.iter().filter_map(|(l, t)| Some((l.clone(), t.as_str()?.to_string()))).collect(),
+            romaji: text("romaji"),
+            is_final: v["isFinal"] == true,
+            pending: false,
+            latency_ms: v["latencyMs"].as_i64(),
+        })
+    }
 }
 
 #[derive(Default)]
@@ -74,7 +94,7 @@ impl Session {
         }
     }
 
-    pub fn lines(&self) -> impl Iterator<Item = &Line> {
+    pub fn lines(&self) -> impl DoubleEndedIterator<Item = &Line> {
         self.lines.iter()
     }
 

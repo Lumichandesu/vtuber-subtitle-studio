@@ -285,6 +285,18 @@ body {
   .tab:hover { color: var(--ink); }
   .tab[aria-selected='true'] { color: var(--ink); font-weight: 600; border-bottom-color: var(--blue-deep); }
 
+  /* One of the six places a subtitle can stand */
+  .place {
+    width: 34px;
+    height: 16px;
+    border-radius: 5px;
+    background: var(--sunken);
+    border: 1.5px solid var(--line-strong);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .place:hover { border-color: var(--ink); }
+  .place[aria-pressed='true'] { background: var(--blue-deep); border-color: var(--blue-deep); }
+
   /* The piece that is dragged into OBS */
   .drag-card {
     display: flex;

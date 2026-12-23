@@ -16,6 +16,7 @@ import { ObsUnderTest } from './obs-app';
 import { UI_TRANSLATIONS, type UILang } from '../../src-ui/i18n/translations';
 import { LAYOUT_TEXT } from '../../src-ui/i18n/layout';
 import { STUDIO_TEXT } from '../../src-ui/i18n/studio';
+import { LIVE_TEXT } from '../../src-ui/i18n/live';
 import { MANUAL } from '../../src-ui/i18n/manual';
 
 const { values: arg } = parseArgs({
@@ -250,6 +251,21 @@ try {
       const wide = await studio!.eval('document.documentElement.scrollWidth - innerWidth');
       if (wide > 0) console.log(`      ${name}: ${wide}px wider than the window`);
       await shot(`studio-${name}`);
+    }
+  });
+  await step('the tab for the stream and the own phrases, in each language and in the dark', async () => {
+    for (const [name, code, theme, w, h] of [['th', 'th', 'light', 1600, 1000], ['ja', 'ja', 'light', 1366, 1000], ['en-dark', 'en', 'dark', 1600, 1000], ['th-900', 'th', 'light', 900, 900]] as const) {
+      await studio!.setViewport(w, h);
+      await studio!.goto(`${app.base}/?guide=0&lang=${code}&theme=${theme}`);
+      await click(studio!, LIVE_TEXT[code].tab, '[role=tablist]');
+      await Bun.sleep(300);
+      await shot(`live-${name}`);
+      if (!pro) continue;
+      await click(studio!, LIVE_TEXT[code].phrases.edit, '[aria-labelledby=phrases-title]');
+      await studio!.waitFor(`document.querySelector('[role=dialog] li input')`);
+      await Bun.sleep(200);
+      await shot(`phrases-${name}`);
+      await click(studio!, LIVE_TEXT[code].phrases.done, '[role=dialog]');
     }
   });
   await step('no errors in the page', async () => {

@@ -3,6 +3,7 @@ import { CircleAlert, EyeOff, Mic, MicOff, Send, Timer } from 'lucide-react';
 import type { TranslationConfig } from '../types';
 import { useCaptions } from '../hooks/captionStore';
 import type { SpeechProblem } from '../hooks/useSpeech';
+import { LIVE_TEXT } from '../i18n/live';
 import type { LevelStore } from '../hooks/levelStore';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
@@ -15,6 +16,8 @@ interface StagePanelProps {
   language: TranslationConfig;
   isRecording: boolean;
   problem: SpeechProblem | null;
+  /** The mic is on and not the faintest sound comes in. */
+  silent: boolean;
   levelStore: LevelStore;
   vadThreshold: number;
   uiLang: UILang;
@@ -52,7 +55,7 @@ const Speed: React.FC<{ uiLang: UILang }> = ({ uiLang }) => {
 };
 
 /** The middle of the studio: what viewers see, and the one button that starts it. */
-export const StagePanel: React.FC<StagePanelProps> = ({ language, isRecording, problem, levelStore, vadThreshold, uiLang, onStart, onStop, onHide, onSend }) => {
+export const StagePanel: React.FC<StagePanelProps> = ({ language, isRecording, problem, silent, levelStore, vadThreshold, uiLang, onStart, onStop, onHide, onSend }) => {
   const t = UI_TRANSLATIONS[uiLang];
   const l = LAYOUT_TEXT[uiLang];
   const [background, setBackground] = useState<BgMode>('game');
@@ -67,7 +70,7 @@ export const StagePanel: React.FC<StagePanelProps> = ({ language, isRecording, p
   ];
 
   return (
-    <section className="panel space-y-4" aria-labelledby="stage-title">
+    <section className="order-1 lg:order-none min-w-0 panel space-y-4" aria-labelledby="stage-title">
       <div className="panel-head flex-wrap">
         <div>
           <h2 id="stage-title" className="panel-title">{l.stageTitle}</h2>
@@ -97,10 +100,10 @@ export const StagePanel: React.FC<StagePanelProps> = ({ language, isRecording, p
         <Speed uiLang={uiLang} />
       </div>
 
-      {problem && (
+      {(problem || silent) && (
         <p role="alert" className="notice notice-warn">
           <CircleAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{STUDIO_TEXT[uiLang].problems[problem]}</span>
+          <span>{problem ? STUDIO_TEXT[uiLang].problems[problem] : LIVE_TEXT[uiLang].silent}</span>
         </p>
       )}
 

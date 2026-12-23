@@ -251,6 +251,8 @@ pub struct Heard {
     pub id: Option<String>,
     pub seq: Option<i64>,
     pub client_time: Option<i64>,
+    /// The language it is in, when that is not the one being spoken (phrase buttons).
+    pub source: Option<String>,
     /// Translations already known (phrase buttons), so no engine is asked.
     pub translations: Option<Translations>,
 }
@@ -320,8 +322,14 @@ impl App {
         if seq <= open.line.seq {
             return (self.show(core, &id, None), None);
         }
+        // From here on nothing knows the words that may not be on stream.
+        let hidden = &core.settings.hidden;
+        let text = if is_final { hidden.clean(text) } else { hidden.clean_unfinished(text) }.into_owned();
         let text = text.trim();
-        let source = if lang.source == "auto" { detect_language(text).to_string() } else { lang.source.clone() };
+        if text.is_empty() {
+            return (open.line.clone(), None);
+        }
+        let source = h.source.unwrap_or_else(|| if lang.source == "auto" { detect_language(text).to_string() } else { lang.source.clone() });
         open.line.seq = seq;
         open.line.text = text.into();
         open.line.is_final = is_final;
@@ -363,7 +371,10 @@ impl App {
         let targets = core.settings.language.targets.clone();
         let Some(open) = core.captions.find(id) else { return Line::default() };
         let mut line = open.line.clone();
-        line.translations = targets.iter().filter_map(|t| line.translations.iter().find(|(l, x)| l == t && !x.is_empty()).cloned()).collect();
+        // A translator may bring a hidden word back in, so the finished text is looked through as well.
+        let hidden = &core.settings.hidden;
+        line.translations = targets.iter().filter_map(|t| line.translations.iter().find(|(l, x)| l == t && !x.is_empty())).map(|(l, x)| (l.clone(), hidden.clean(x).into_owned())).collect();
+        line.romaji = line.romaji.map(|r| hidden.clean(&r).into_owned());
         line.target_langs = targets;
         line.ended_at = line.is_final.then(now_ms);
         line.pending = line.is_final && line.translated_seq < line.seq;
@@ -666,7 +677,7 @@ mod tests {
             settings.set_glossary(vec![]);
             settings.change_language(&change);
             let keys = KeyStore::new(dir.join("keys.json"), false, |_| None);
-            let app = App::new((settings, Default::default()), dir.join("config.json"), keys, None, Services::new(Some(fake.base.clone())));
+            let app = App::new((settings, Default::default()), dir.join("config.json"), keys, None, Services::new(Some(fake.base.clone())), crate::journal::Found::nothing());
             let (out, overlay) = Outbox::test();
             app.join(Role::Overlay, out);
             Self { app, fake, overlay }
@@ -840,6 +851,22 @@ mod tests {
         assert_eq!(line.translations[0].1, "th:それは55555+すぎる");
         assert_eq!(line.translations[1].1, "en:それは草すぎる");
         assert_eq!(t.say_all("草！", "g2").translations[0].1, "55555+");
+    }
+
+    #[test]
+    fn a_hidden_word_reaches_neither_the_screen_nor_a_translator_nor_the_subtitle_file() {
+        let t = Test::new(json!({ "sourceLang": "th", "targetLangs": ["en"] }));
+        lock(&t.app.core).settings.hide_words(&json!(["สมชาย", "Somchai"]));
+        let studio = t.studio();
+        assert!(t.say("ส", false, "a", 1).is_some() && t.say("สมชา", false, "a", 2).is_none());
+        let work = t.say("สมชายมาแล้ว", true, "a", 3);
+        let done = apart(&t, work);
+        let question = studio.asked();
+        assert_eq!(question["items"][0]["text"], "***มาแล้ว");
+        lock(&t.app.core).captions.answer(&question["requestId"], &json!("en"), "Somchai is here");
+        assert_eq!(done.join().unwrap().translations, [("en".to_string(), "*** is here".to_string())]);
+        assert!(t.shown().iter().all(|l| !l.to_string().contains("สมช") && !l.to_string().contains("Somchai")));
+        assert!(lock(&t.app.core).session.lines().all(|l| !l.to_json().to_string().contains("สมช")));
     }
 
     #[test]
