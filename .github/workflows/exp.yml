@@ -1,0 +1,38 @@
+name: Windows experiments
+on:
+  push:
+    branches: ['claude/exp-windows-**']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  tour:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { edition: pro, targets: 'th,en', extra: '--obs' }
+          - { edition: pro, targets: 'th,en', extra: '--obs --take 2' }
+          - { edition: pro, targets: 'th,en', extra: '--obs --take 3' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.4 }
+      - run: bun install --frozen-lockfile
+      - if: contains(matrix.extra, '--obs')
+        run: choco install obs-studio -y --no-progress
+      - run: bun run build:ui
+        env: { VITE_APP_EDITION: '${{ matrix.edition }}' }
+      - run: cargo build --manifest-path src-server/Cargo.toml
+      - name: tour
+        timeout-minutes: 7
+        run: bun scripts/e2e/tour.ts --edition ${{ matrix.edition }} --wav scripts/exp/ja-JP.wav --source ja --targets ${{ matrix.targets }} --out shots --obs --profile $env:RUNNER_TEMP\p1
+      - name: send pictures back
+        if: always()
+        shell: bash
+        run: |
+          cp -r shots /tmp/shots && cd /tmp && rm -rf back && mkdir back && cd back && git init -q && cp -r /tmp/shots . && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Pictures from run $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/claude/shots-tour-next-${{ matrix.edition }}-20261223
