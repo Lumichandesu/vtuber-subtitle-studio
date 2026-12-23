@@ -117,30 +117,35 @@ describe('the translator built into the browser', () => {
 
   it('with a key in use starts nothing, but can stand in at once', async () => {
     chrome.made = new Set(['ja>th', 'ja>en']);
-    let started = 0, closed = 0;
+    let started = 0;
     const create = chrome.create;
-    chrome.create = async (o: any) => { started++; return { ...((await create(o)) as object), destroy: () => { closed++; } }; };
+    chrome.create = async (o: any) => { started++; return create(o); };
     const t = new LocalTranslator();
     await t.use('ja', ['th', 'en'], true);
     expect([started, t.usable, t.getStatus()]).toEqual([0, true, { state: 'ready' }]);
     expect(await t.translate('ja', 'en', 'x')).toBe('ja>en:x');
     expect(started).toBe(1);
-    // Back to the free one: both are started. To a key again: both are closed.
+    // Back to the free one: both are started. To a key again: both are let go, and started anew when needed.
     await t.use('ja', ['th', 'en']);
     expect(started).toBe(2);
     await t.use('ja', ['th', 'en'], true);
-    expect(closed).toBe(2);
+    expect(started).toBe(2);
+    await t.translate('ja', 'en', 'x');
+    expect(started).toBe(3);
   });
 
-  it('closes what no chosen language needs any more', async () => {
+  it('lets go of what no chosen language needs any more, but never closes it: the page would crash later', async () => {
     chrome.made = new Set(['ja>th', 'ja>en']);
-    const closed: string[] = [];
+    const started: string[] = [];
+    let closed = 0;
     const create = chrome.create;
-    chrome.create = async (o: any) => ({ ...((await create(o)) as object), destroy: () => { closed.push(o.targetLanguage); } });
+    chrome.create = async (o: any) => { started.push(o.targetLanguage); return { ...((await create(o)) as object), destroy: () => { closed++; } }; };
     const t = new LocalTranslator();
     await t.use('ja', ['th', 'en']);
     await t.use('ja', ['en']);
-    expect(closed).toEqual(['th']);
     expect(await t.translate('ja', 'en', 'x')).toBe('ja>en:x');
+    await t.use('ja', ['th', 'en']);
+    expect(started).toEqual(['th', 'en', 'th']);
+    expect(closed).toBe(0);
   });
 });

@@ -8,7 +8,6 @@ type Availability = 'unavailable' | 'downloadable' | 'downloading' | 'available'
 
 interface BrowserTranslator {
   translate(text: string): Promise<string>;
-  destroy?(): void;
 }
 
 interface TranslatorFactory {
@@ -89,7 +88,7 @@ export class LocalTranslator {
 
   /**
    * Looks at what the chosen languages need. What is already downloaded is started at once, or with
-   * `onlyIfNeeded` when the first line comes; what no chosen language needs any more is closed.
+   * `onlyIfNeeded` when the first line comes; what no chosen language needs any more is let go.
    */
   async use(source: string, targets: string[], onlyIfNeeded = false): Promise<void> {
     const no = ++this.checkNo;
@@ -98,11 +97,9 @@ export class LocalTranslator {
     this.pairs = downloadOrder(sources.flatMap((s) => targets.filter((t) => t !== s).map((t): Pair => [s, t])));
     this.failed = false;
     const wanted = new Set(onlyIfNeeded ? [] : this.pairs.map(keyOf));
-    for (const [key, translator] of this.made) {
-      if (wanted.has(key)) continue;
-      this.made.delete(key);
-      translator.destroy?.();
-    }
+    // Only let go of, never closed with destroy(): in Chrome 159 the whole page crashes when it is loaded again
+    // some time after that. Chrome takes back the memory by itself a little later.
+    for (const key of this.made.keys()) if (!wanted.has(key)) this.made.delete(key);
     const api = factory();
     if (!api) return this.set({ state: 'unsupported' });
     const idle = this.pairs.filter((p) => !this.there.has(keyOf(p)) || (!onlyIfNeeded && !this.made.has(keyOf(p))));
