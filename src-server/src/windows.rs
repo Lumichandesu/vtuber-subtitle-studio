@@ -1,13 +1,12 @@
 //! The program as a user of Windows sees it: an icon in the tray, the studio in a Chrome or Edge window
 //! of its own, and both closing together.
-use crate::app::App;
-use crate::util::{log, log_to, now_ms, spawn};
-use std::os::windows::process::CommandExt;
+use crate::app::{App, Health};
+use crate::hotkeys;
+use crate::util::{lock, log, log_to, now_ms, spawn};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::*;
@@ -20,6 +19,7 @@ use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT};
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -32,6 +32,8 @@ const SINGLE: &str = "Local\\VTuberSubtitleStudio";
 const FROM_TRAY: u32 = WM_APP + 1;
 const OPEN: u32 = WM_APP + 2;
 const QUIT: u32 = WM_APP + 3;
+const HOTKEYS: u32 = WM_APP + 4;
+const REVIVE: u32 = WM_APP + 5;
 const MENU_OPEN: usize = 1;
 const MENU_COPY: usize = 2;
 const MENU_EXIT: usize = 3;
@@ -51,6 +53,9 @@ static WATCHED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicI64 = AtomicI64::new(0);
 /// How often a press on the icon has waited for a browser that is still on its way.
 static WAITED: AtomicU32 = AtomicU32::new(0);
+
+/// The browser was ended because its page had broken down: another one takes its place.
+static REVIVING: AtomicBool = AtomicBool::new(false);
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -155,6 +160,7 @@ pub fn run(quit: bool) -> i32 {
                 _ => return,
             }
         });
+        register_hotkeys(window);
         open_window();
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
@@ -185,6 +191,13 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
             _ => {}
         },
         OPEN => open_window(),
+        HOTKEYS => register_hotkeys(window),
+        REVIVE => start_browser(true),
+        WM_HOTKEY => {
+            if let (Some(p), Some(action)) = (PROGRAM.get(), hotkeys::ACTIONS.get(w)) {
+                p.app.hotkey(action);
+            }
+        }
         QUIT => {
             tray(window, NIM_DELETE);
             close_window();
@@ -200,6 +213,30 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: L
         _ => return DefWindowProcW(window, message, w, l),
     }
     0
+}
+
+// ---- keys that work behind a game ----------------------------------------------------------------
+
+/// False when there is no window to register them for, as with `--server`.
+pub fn hotkeys_changed() -> bool {
+    post(HOTKEYS);
+    WINDOW.load(Ordering::Relaxed) != 0
+}
+
+/// SAFETY: `window` is the program's own, and this runs on its thread.
+unsafe fn register_hotkeys(window: HWND) {
+    let Some(p) = PROGRAM.get() else { return };
+    let set = lock(&p.app.core).settings.hotkeys.clone();
+    let mut taken = vec![];
+    for (id, action) in hotkeys::ACTIONS.into_iter().enumerate() {
+        UnregisterHotKey(window, id as i32);
+        let Some(combo) = set.get(action).and_then(hotkeys::parse) else { continue };
+        if RegisterHotKey(window, id as i32, combo.modifiers | MOD_NOREPEAT, combo.key) == 0 {
+            log(&format!("[Keys] The key for \"{action}\" belongs to another program."));
+            taken.push(action);
+        }
+    }
+    p.app.hotkeys_are(taken);
 }
 
 // ---- tray ----------------------------------------------------------------------------------------
@@ -360,7 +397,8 @@ fn open_window() {
             SetForegroundWindow(window);
         }
         // Left behind by a copy of the program that was killed: from now on it belongs to this one.
-        watch(None, id);
+        // SAFETY: `watch` closes the handle; for a process that is gone there is none.
+        watch(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, id) } as isize);
         return;
     }
     // The browser is still starting and has no window to show yet.
@@ -372,6 +410,11 @@ fn open_window() {
         return;
     }
     WAITED.store(0, Ordering::Relaxed);
+    start_browser(false);
+}
+
+/// `behind` keeps the window minimised and leaves whatever is in front there: a game must not lose the screen.
+fn start_browser(behind: bool) {
     // Chrome first: the free translator that needs no key is part of it, and only of some Edge installs.
     let chrome = find_browser("chrome.exe", "Google\\Chrome\\Application\\chrome.exe").map(|p| (p, "chrome"));
     let Some((browser, profile)) = chrome.or_else(|| find_browser("msedge.exe", "Microsoft\\Edge\\Application\\msedge.exe").map(|p| (p, "edge"))) else {
@@ -383,27 +426,105 @@ fn open_window() {
     // Its own profile: the mic permission and the downloaded translator stay with the program, and the
     // settings that keep it at full speed behind a game apply even while the user's own browser is open.
     let profile = PROGRAM.get().map(|p| p.data.join(profile)).unwrap_or_default();
-    let (x, y, width, height) = window_place();
-    let mut start = Command::new(browser);
-    start
-        .arg(format!("--app={}", address()))
-        .arg(format!("--user-data-dir={}", profile.display()))
-        .arg(format!("--window-size={width},{height}"))
-        .arg(format!("--window-position={x},{y}"))
-        .args(BROWSER_FLAGS)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    if let Some(more) = crate::env("VSS_BROWSER_ARGS") {
-        start.raw_arg(more);
+    let place = window_place();
+    let (x, y, width, height) = place;
+    // Out of sight until it is minimised: Chrome does not take the wish to start that way for a window like ours.
+    let (x, y) = if behind { (-20_000, -20_000) } else { (x, y) };
+    let own = [
+        format!("--app={}", address()),
+        format!("--user-data-dir=\"{}\"", profile.display()),
+        format!("--window-size={width},{height}"),
+        format!("--window-position={x},{y}"),
+    ];
+    let mut line = format!("\"{}\"", browser.display());
+    for arg in own.iter().map(String::as_str).chain(BROWSER_FLAGS.iter().copied()).chain(crate::env("VSS_BROWSER_ARGS").as_deref()) {
+        line += " ";
+        line += arg;
     }
-    match start.spawn().inspect(|_| log("[Window] Opened.")) {
-        Ok(browser) => {
+    // SAFETY: takes nothing and only returns a handle.
+    let in_front = unsafe { GetForegroundWindow() } as isize;
+    match launch(&line) {
+        Ok((process, id)) => {
+            if behind {
+                spawn("behind", move || keep_behind(id, place, in_front));
+            }
+            log(if behind { "[Window] Opened again, behind the others." } else { "[Window] Opened." });
             STARTED.store(now_ms(), Ordering::Relaxed);
-            let id = browser.id();
-            watch(Some(browser), id);
+            watch(process);
         }
         Err(err) => tell(&format!("{}\n\n{err}", say("เปิดหน้าต่างไม่ได้", "ウィンドウを開けませんでした。", "The window could not open."))),
+    }
+}
+
+/// Minimises the new window of this process as soon as there is one, with its usual place to come back to.
+/// Windows does not let it take the front from a game that is being played. Where nobody touched a key for a
+/// while it does, so for a moment whatever was in front gets the front back.
+fn keep_behind(id: u32, place: (i32, i32, i32, i32), in_front: isize) {
+    unsafe extern "system" fn look(window: HWND, found: LPARAM) -> BOOL {
+        let (id, to) = *(found as *mut (u32, *mut HWND));
+        let mut owner = 0;
+        GetWindowThreadProcessId(window, &mut owner);
+        if owner == id && IsWindowVisible(window) != 0 {
+            *to = window;
+            return 0;
+        }
+        1
+    }
+    for _ in 0..1000 {
+        let mut window: HWND = null_mut();
+        let mut find = (id, &mut window as *mut HWND);
+        // SAFETY: `look` runs only during the first call, while both are alive. A window that is gone makes the
+        // others fail, no more.
+        unsafe {
+            EnumWindows(Some(look), &mut find as *mut _ as LPARAM);
+            if !window.is_null() {
+                let zoom = GetDpiForSystem().max(96) as i32;
+                let (x, y, w, h) = place;
+                let px = |n: i32| n * zoom / 96;
+                let mut p: WINDOWPLACEMENT = std::mem::zeroed();
+                p.length = size_of::<WINDOWPLACEMENT>() as u32;
+                p.showCmd = SW_SHOWMINNOACTIVE as u32;
+                p.rcNormalPosition = RECT { left: px(x), top: px(y), right: px(x + w), bottom: px(y + h) };
+                SetWindowPlacement(window, &p);
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    for _ in 0..150 {
+        // SAFETY: plain calls with handles; one that is gone makes them fail.
+        unsafe {
+            let now = GetForegroundWindow();
+            let mut owner = 0;
+            let thread = GetWindowThreadProcessId(now, &mut owner);
+            if owner == id {
+                if IsIconic(now) == 0 {
+                    ShowWindow(now, SW_SHOWMINNOACTIVE);
+                }
+                // Only who has the front may give it away, so for one call this thread counts as part of it.
+                AttachThreadInput(GetCurrentThreadId(), thread, 1);
+                SetForegroundWindow(in_front as HWND);
+                AttachThreadInput(GetCurrentThreadId(), thread, 0);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Starts a program. Gives back its process, which `watch` closes, and its number.
+fn launch(line: &str) -> std::io::Result<(isize, u32)> {
+    let mut line = wide(line);
+    // SAFETY: the text ends with a zero and Windows may write in it; both records are filled in by size, and
+    // the thread's handle is closed.
+    unsafe {
+        let mut how: STARTUPINFOW = std::mem::zeroed();
+        how.cb = size_of::<STARTUPINFOW>() as u32;
+        let mut got: PROCESS_INFORMATION = std::mem::zeroed();
+        if CreateProcessW(null(), line.as_mut_ptr(), null(), null(), 0, 0, null(), null(), &how, &mut got) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        CloseHandle(got.hThread);
+        Ok((got.hProcess as isize, got.dwProcessId))
     }
 }
 
@@ -449,32 +570,101 @@ fn browser_runs() -> bool {
     PROGRAM.get().is_some_and(|p| ["chrome", "edge"].iter().any(|profile| p.data.join(profile).join("lockfile").exists()))
 }
 
-/// Closing the window ends the program. One watch is enough: all its windows are of one browser.
-fn watch(browser: Option<Child>, id: u32) {
+/// Closing the window ends the program. One watch is enough: all its windows are of one browser. Takes over
+/// the handle of the browser's process.
+fn watch(process: isize) {
     if WATCHED.swap(true, Ordering::Relaxed) {
+        // SAFETY: nobody else has this handle.
+        unsafe { CloseHandle(process as HANDLE) };
         return;
     }
     spawn("watch", move || {
-        match browser {
-            Some(mut browser) => drop(browser.wait()),
-            // SAFETY: the handle is closed again; for a process that is gone there is none.
-            None => unsafe {
-                let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, id);
-                if !process.is_null() {
-                    WaitForSingleObject(process, INFINITE);
-                    CloseHandle(process);
-                }
-            },
+        let mut nurse = Nurse::default();
+        if process != 0 {
+            // SAFETY: the handle is open until the line after the loop.
+            while unsafe { WaitForSingleObject(process as HANDLE, LOOK_MS) } == WAIT_TIMEOUT {
+                nurse.look();
+            }
+            // SAFETY: as above.
+            unsafe { CloseHandle(process as HANDLE) };
         }
-        let mut gone = 0;
+        // The browser may have handed over to another process of its own.
+        let (mut gone, mut rounds) = (0, 0);
         while gone < 3 {
             std::thread::sleep(Duration::from_millis(400));
             gone = if browser_runs() { 0 } else { gone + 1 };
+            rounds += 1;
+            if rounds % (LOOK_MS / 400) == 0 {
+                nurse.look();
+            }
+        }
+        WATCHED.store(false, Ordering::Relaxed);
+        if REVIVING.swap(false, Ordering::Relaxed) {
+            return post(REVIVE);
         }
         log("[Window] Closed.");
-        WATCHED.store(false, Ordering::Relaxed);
         post(QUIT);
     });
+}
+
+const LOOK_MS: u32 = 5000;
+/// A page of a window that is there reconnects within a second or two. One that does not has crashed.
+const CRASHED_AFTER: u32 = 2;
+/// A page says every few seconds that it is well. A PC that is busy loading a game may keep it from that for
+/// a while, so it gets half a minute.
+const STUCK_AFTER: u32 = 6;
+/// If it goes on breaking down, starting it again helps nobody.
+const MOST_REVIVALS: usize = 3;
+const REVIVALS_WITHIN: Duration = Duration::from_secs(600);
+
+/// Notices when the studio's page has crashed or hangs, and has the browser started again: in the middle of
+/// a stream nobody is looking at that window.
+#[derive(Default)]
+struct Nurse {
+    seen: bool,
+    missing: u32,
+}
+
+impl Nurse {
+    fn look(&mut self) {
+        static REVIVALS: Mutex<Vec<Instant>> = Mutex::new(vec![]);
+        let Some(p) = PROGRAM.get() else { return };
+        let health = lock(&p.app.core).look_after_studio();
+        let Some((_, id)) = studio_window() else { return self.missing = 0 };
+        let why = match health {
+            Health::Well => {
+                (self.seen, self.missing) = (true, 0);
+                return;
+            }
+            Health::Silent(n) if n >= STUCK_AFTER => "hangs",
+            Health::None if self.seen => {
+                self.missing += 1;
+                if self.missing < CRASHED_AFTER {
+                    return;
+                }
+                "has crashed"
+            }
+            _ => return,
+        };
+        let mut before = lock(&REVIVALS);
+        before.retain(|t| t.elapsed() < REVIVALS_WITHIN);
+        if before.len() >= MOST_REVIVALS || REVIVING.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        before.push(Instant::now());
+        log(&format!("[Window] The studio's page {why}. Starting the browser again."));
+        lock(&p.app.core).revive();
+        // Asking nicely does not work with a page like that. The browser is the program's own, with nothing of
+        // the user's in it.
+        // SAFETY: the handle is closed again; a process that is gone makes these fail.
+        unsafe {
+            let browser = OpenProcess(PROCESS_TERMINATE, 0, id);
+            if !browser.is_null() {
+                TerminateProcess(browser, 1);
+                CloseHandle(browser);
+            }
+        }
+    }
 }
 
 fn close_window() {

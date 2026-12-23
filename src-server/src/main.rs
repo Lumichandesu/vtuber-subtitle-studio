@@ -15,6 +15,9 @@ mod captions;
 mod engines;
 mod export;
 mod glossary;
+mod hidden;
+mod hotkeys;
+mod journal;
 mod keys;
 mod obs;
 mod phrases;
@@ -52,7 +55,8 @@ fn start(config: PathBuf, quit: impl Fn(&Arc<App>) + Send + Sync + 'static) -> s
     let disk = app::open_cache(cache::place(&config, env("VSS_CACHE_PATH").as_deref(), env("VSS_CACHE_MB").as_deref()));
     // Only a build made for tests can be pointed at other services than the real ones.
     let stand_in = if cfg!(debug_assertions) { env("VSS_TEST_SERVICES") } else { None };
-    let app = App::new((settings, old_keys), config.clone(), key_store(&config), disk, engines::Services::new(stand_in));
+    let kept = journal::open(config.with_file_name("vtuber_session.jsonl"), config.with_file_name("vtuber_session_before.jsonl"));
+    let app = App::new((settings, old_keys), config.clone(), key_store(&config), disk, engines::Services::new(stand_in), kept);
     app.set_port(port);
     let mine = app.clone();
     server::Server::start(app.clone(), listener, move || quit(&mine));

@@ -32,6 +32,8 @@ const RENEW_AFTER_MS = 4 * 60_000;
 /** Talking this long with nothing recognised means the recogniser is stuck. */
 const STUCK_AFTER_MS = 8000;
 const WATCH_MS = 500;
+/** No sound at all for this long after the start, not even the hiss of a quiet room: the mic is muted or the wrong one. */
+const SILENT_AFTER_MS = 10_000;
 /** How often the meter moves. Following every picture of the screen kept the graphics chip busy for nothing. */
 const METER_MS = 80;
 
@@ -64,6 +66,7 @@ interface Session {
 export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0.01, onLine }: UseSpeechProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [problem, setProblem] = useState<SpeechProblem | null>(null);
+  const [silent, setSilent] = useState(false);
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [selectedDeviceId, setSelected] = useState<string>(() => localStorage.getItem(DEVICE_KEY) ?? 'default');
   // Changes many times a second, so it is kept out of React state.
@@ -74,6 +77,8 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
   const session = useRef<Session | null>(null);
   /** Goes up with every start and stop, so an answer to an older mic request is dropped. */
   const attempt = useRef(0);
+  /** The mic was unplugged while in use, so it comes on again as soon as there is one. */
+  const waitsForMic = useRef(false);
   // Always the newest values, so a running recogniser never works with old ones.
   const latest = useRef({ onLine, sttMode });
   latest.current = { onLine, sttMode };
@@ -100,7 +105,9 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
     attempt.current++;
     const s = session.current;
     session.current = null;
+    waitsForMic.current = false;
     setIsRecording(false);
+    setSilent(false);
     levelStore.set(0, false);
     if (!s) return;
     s.stopped = true;
@@ -194,6 +201,9 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
     };
 
     let cancelPause = () => {};
+    let anySound = false;
+    const samples = new Float32Array(analyser.fftSize);
+    const begun = Date.now();
     const listen = () => {
       const rec = new (Recognition())();
       s.rec = rec;
@@ -274,6 +284,11 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
       const talking = readLevel() > Math.max(vadThreshold * 4, 0.04);
       if (!talking) s.talkingSince = null;
       else s.talkingSince ??= now;
+      if (!anySound) {
+        analyser.getFloatTimeDomainData(samples);
+        anySound = s.lastResultAt > 0 || samples.some((v) => v !== 0);
+        setSilent(!anySound && now - begun > SILENT_AFTER_MS);
+      }
       const quiet = !talking && now - s.lastResultAt > 3000;
       if ((quiet && now - s.recStartedAt > RENEW_AFTER_MS) || (s.talkingSince && now - s.talkingSince > STUCK_AFTER_MS && now - s.recStartedAt > STUCK_AFTER_MS)) {
         s.talkingSince = null;
@@ -283,14 +298,36 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
     };
     later(watch, WATCH_MS);
 
-    // Unplugged while in use.
+    // Unplugged while in use: on with another one if there is one, and back to this one when it returns.
     stream.getAudioTracks()[0].addEventListener('ended', () => {
       if (s.stopped) return;
-      setProblem('no_mic');
       stop();
+      setProblem('no_mic');
+      waitsForMic.current = true;
+      setTimeout(() => replug.current(), 300);
     });
     return true;
   }, [selectedDeviceId, studioMicMode, sourceLang, vadThreshold, levelStore, refreshDevices, stop]);
+
+  const replug = useRef(() => {});
+  replug.current = () => {
+    const s = session.current;
+    if (!s) {
+      if (!waitsForMic.current) return;
+      void start().then((ok) => { if (!ok && !session.current) waitsForMic.current = true; });
+      return;
+    }
+    // Another mic stood in for the chosen one, which is back now.
+    if (selectedDeviceId === 'default' || s.stream.getAudioTracks()[0].getSettings().deviceId === selectedDeviceId) return;
+    void navigator.mediaDevices.enumerateDevices().then((all) => {
+      if (session.current === s && all.some((d) => d.kind === 'audioinput' && d.deviceId === selectedDeviceId)) void start();
+    });
+  };
+  useEffect(() => {
+    const changed = () => replug.current();
+    navigator.mediaDevices?.addEventListener?.('devicechange', changed);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', changed);
+  }, []);
 
   const selectDevice = useCallback((id: string) => {
     setSelected(id);
@@ -308,5 +345,5 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
 
   useEffect(() => () => stop(), [stop]);
 
-  return { isRecording, problem, devices, selectedDeviceId, selectDevice, levelStore, start, stop, refreshDevices };
+  return { isRecording, problem, silent, devices, selectedDeviceId, selectDevice, levelStore, start, stop, refreshDevices };
 }

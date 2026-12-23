@@ -207,7 +207,8 @@ export class LocalTranslator {
   async translate(source: string, target: string, text: string): Promise<string> {
     const pair: Pair = [source, target];
     const key = keyOf(pair);
-    if (this.making.has(key)) throw new Error('not ready');
+    // One that is downloaded and only being started again is there in a moment.
+    if (this.making.has(key) && !this.there.has(key)) throw new Error('not ready');
     for (let turn = 0; ; turn++) {
       const translator = await this.make(pair);
       try {

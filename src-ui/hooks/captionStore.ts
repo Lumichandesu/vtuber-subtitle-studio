@@ -21,14 +21,18 @@ export interface Latency {
 
 export interface Captions {
   latest: SubtitlePayload | null;
-  /** Oldest first. */
+  /** The newest ones, oldest first. */
   history: SubtitlePayload[];
+  /** All lines of this stream, the ones not in the list included. */
+  total: number;
   latency: Latency;
 }
 
 export interface CaptionStore {
   get: () => Captions;
   subscribe: (listener: () => void) => () => void;
+  /** What the program still knows when the window opens. */
+  load: (history: SubtitlePayload[], total: number) => void;
   line: (line: SubtitlePayload) => void;
   measured: (latency: Latency) => void;
   hide: () => void;
@@ -37,7 +41,7 @@ export interface CaptionStore {
 
 /** `hidden` says whether nobody can see the page; `onSeen` is told when that ends. */
 export function createCaptionStore(hidden: () => boolean, onSeen: (fn: () => void) => void): CaptionStore {
-  let now: Captions = { latest: null, history: [], latency: {} };
+  let now: Captions = { latest: null, history: [], total: 0, latency: {} };
   let missed = false;
   const listeners = new Set<() => void>();
   const tell = () => { for (const l of listeners) l(); };
@@ -57,16 +61,17 @@ export function createCaptionStore(hidden: () => boolean, onSeen: (fn: () => voi
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    load: (history, total) => change({ history: history.slice(-HISTORY_SHOWN), total }),
     line(line) {
       const { history } = now;
       // Nearly always the newest one.
       const at = history.findLastIndex((s) => s.id === line.id);
       const next = at < 0 ? [...history.slice(-(HISTORY_SHOWN - 1)), line] : history.with(at, line);
-      change({ latest: line, history: next });
+      change({ latest: line, history: next, total: now.total + (at < 0 ? 1 : 0) });
     },
     measured: (latency) => change({ latency: { ...now.latency, ...latency } }),
     hide: () => change({ latest: null }),
-    clear: () => change({ history: [] }),
+    clear: () => change({ history: [], total: 0 }),
   };
 }
 

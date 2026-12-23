@@ -5,6 +5,7 @@
 import type { PictureId } from '../../src-ui/i18n/manual';
 import { UI_TRANSLATIONS, type UILang } from '../../src-ui/i18n/translations';
 import { LAYOUT_TEXT } from '../../src-ui/i18n/layout';
+import { LIVE_TEXT } from '../../src-ui/i18n/live';
 import { STUDIO_TEXT } from '../../src-ui/i18n/studio';
 
 export type Side = 'left' | 'right' | 'top' | 'bottom';
@@ -122,12 +123,25 @@ export const SCENES: Scene[] = [
       { at: q('#font-select'), from: 'left', arrow: 60 },
       { at: boxOf(UI_TRANSLATIONS[l].sizeGroupLabel), from: 'left', arrow: 60 },
       { at: boxOf(UI_TRANSLATIONS[l].colorGroupLabel), from: 'left', arrow: 60 },
+      { at: `${q('#place-label')}.parentElement`, from: 'left', arrow: 60 },
       { at: field('s-fade'), from: 'left', arrow: 60 },
     ],
   },
   {
+    id: 'live', of: 'both', ...panel, room: { left: 84, right: 84, bottom: 30, top: 14 },
+    marks: (l) => [
+      { at: `document.querySelectorAll('${settings} li button[aria-pressed]')[0]`, from: 'right', arrow: 60 },
+      { at: `document.querySelectorAll('${settings} li button[aria-pressed]')[1]`, from: 'right', arrow: 60 },
+      { at: q('#hidden-word'), from: 'left', arrow: 60 },
+      { at: press(LIVE_TEXT[l].hidden.add, settings), from: 'right', arrow: 60 },
+    ],
+  },
+  {
     id: 'phrases', of: 'pro', keep: `${q('#phrases-title')}.closest('section')`, alone: 'phrases', size: [1366, 1100], sharp: 1.5, room: { left: 84, right: 14, bottom: 30, top: 14 },
-    marks: () => [{ at: `${q('#phrases-title')}.closest('section').querySelector('.tile')`, from: 'left', arrow: 60 }],
+    marks: () => [
+      { at: `${q('#phrases-title')}.closest('section').querySelector('.tile')`, from: 'left', arrow: 60 },
+      { at: `${q('#phrases-title')}.closest('section').querySelector('.panel-head button')`, from: 'top', arrow: 0, along: 0 },
+    ],
   },
   {
     id: 'glossary', of: 'pro', ...dialog, room: { left: 14, right: 84, bottom: 30, top: 14 },

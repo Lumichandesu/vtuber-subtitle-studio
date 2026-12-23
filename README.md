@@ -16,7 +16,10 @@ It runs on your own Windows PC and only listens on `127.0.0.1`, so nothing is ex
 - Live translation between those three languages, with no key and no cost, by the translator built into Google Chrome. The text stays on your PC.
 - Your own key for Google Gemini, Google Cloud Translation or OpenAI (Pro), tested before it is saved.
 - One button that adds the subtitles to OBS. Dragging a label into OBS or pasting an address works too.
-- Subtitle styling: font, size, colour, outline and glow. The picture in the studio is the real subtitle page, so OBS shows the same.
+- Subtitle styling: font, size, colour, outline, glow and place on the screen. The picture in the studio is the real subtitle page, so OBS shows the same.
+- Keys of your choice that work while the game is in front: one for the mic, one that takes the subtitles off the screen.
+- Words that never go on screen, such as your real name. They turn into `***` in the subtitles, the translations and the subtitle file.
+- Made to survive a stream: if the browser page crashes or hangs, the program opens it again behind the game, and no line is lost. A mic that was unplugged comes back on when it is plugged in.
 - A guide on the first start, and a manual inside the program with numbered pictures of what to press, in Thai, Japanese and English.
 
 ## What you need
@@ -41,7 +44,7 @@ The ready-made [Pro edition on Gumroad](https://lumichandesu.gumroad.com/l/VTube
 - your own Gemini, Google Cloud or OpenAI key,
 - export of the whole stream as `.srt` or `.vtt` subtitles for VODs and clips,
 - a term dictionary for names and slang,
-- one-press phrases with ready-made translations,
+- one-press phrases, ready-made or your own,
 - studio sound: rumble removed and the level evened out before recognition.
 
 ## Installing it
@@ -61,7 +64,7 @@ Get-FileHash .\VTuber-Subtitle-Studio-Setup.exe
 - Your voice goes from the browser to its maker's speech service (Google for Chrome, Microsoft for Edge).
 - The text to translate stays on your PC with the built-in translator. With your own key it goes to the service you picked.
 - Keys are kept in Windows Credential Manager. They are never written to the settings, the log or anything the OBS overlay receives.
-- Settings and past translations are in `%LOCALAPPDATA%\VTuber Subtitle Studio`. There are no usage statistics.
+- Settings, past translations and the subtitles of your last two streams are in `%LOCALAPPDATA%\VTuber Subtitle Studio`. There are no usage statistics.
 
 ## Run it from source
 

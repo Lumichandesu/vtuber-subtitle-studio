@@ -3,8 +3,11 @@ import {
   BUILT_IN_PRESETS,
   type EngineStatus,
   type GlossaryItem,
+  type HotkeyAction,
+  type HotkeyStatus,
   type KeyStatus,
   type OverlayStatus,
+  type Phrase,
   type ProviderId,
   type StyleConfig,
   type StylePreset,
@@ -33,13 +36,16 @@ export interface TranscriptOptions {
   id?: string;
   seq?: number;
   clientTime?: number;
+  /** Set when the line is not in the language being spoken. */
+  sourceLang?: string;
   translations?: Record<string, string>;
 }
 
-export function useServerSync() {
+export function useServerSync(onHotkey: (action: HotkeyAction) => void) {
   const [isConnected, setIsConnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [firstRun, setFirstRun] = useState(false);
+  const [micOff, setMicOff] = useState(false);
   const [activePort, setActivePort] = useState<number>(Number(window.location.port) || 18890);
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE);
   const [language, setLanguage] = useState<TranslationConfig>(DEFAULT_LANGUAGE);
@@ -48,6 +54,13 @@ export function useServerSync() {
   const [keys, setKeys] = useState<Record<ProviderId, KeyStatus>>(NO_KEYS);
   const [engine, setEngine] = useState<EngineStatus>({ engine: 'built-in', ok: true });
   const [overlay, setOverlay] = useState<OverlayStatus>({ overlays: 0, obs: 0 });
+
+  const [hiddenWords, setHiddenWords] = useState<string[]>([]);
+  const [hotkeys, setHotkeys] = useState<HotkeyStatus>({ keys: {}, taken: [], works: false });
+  const [phrases, setPhrases] = useState<Phrase[] | null>(null);
+  const [before, setBefore] = useState<{ lines: number; at: number } | null>(null);
+  const pressed = useRef(onHotkey);
+  pressed.current = onHotkey;
 
   const wsRef = useRef<WebSocket | null>(null);
   /** When each version of a line was heard, to measure how long it took to show. */
@@ -87,12 +100,22 @@ export function useServerSync() {
             if (msg.keys) setKeys(msg.keys);
             if (msg.engine) setEngine(msg.engine);
             if (msg.overlay) setOverlay(msg.overlay);
+            if (msg.hiddenWords) setHiddenWords(msg.hiddenWords);
+            if (msg.hotkeys) setHotkeys(msg.hotkeys);
+            setPhrases(msg.phrases ?? null);
+            setBefore(msg.before ?? null);
+            if (msg.history) captionStore.load(msg.history, msg.lines ?? msg.history.length);
             if (msg.firstRun) setFirstRun(true);
+            if (msg.micOff) setMicOff(true);
             setLoaded(true);
             break;
           case 'style_updated': setStyle(msg.payload); break;
           case 'language_updated': setLanguage(msg.payload); break;
           case 'glossary_updated': setGlossary(msg.payload); break;
+          case 'hidden_words_updated': setHiddenWords(msg.payload); break;
+          case 'hotkeys_updated': setHotkeys(msg.payload); break;
+          case 'phrases_updated': setPhrases(msg.payload); break;
+          case 'hotkey': pressed.current(msg.action); break;
           case 'keys_updated': setKeys(msg.payload); break;
           case 'engine_status': setEngine(msg.payload); break;
           case 'overlay_status': setOverlay(msg.payload); break;
@@ -180,7 +203,21 @@ export function useServerSync() {
     const seen = heardAt.current;
     seen.set(`${id}:${seq}`, clientTime);
     if (seen.size > 300) seen.delete(seen.keys().next().value!);
-    send({ type: 'transcript_chunk', text, isFinal, id, seq, clientTime, translations: options.translations });
+    send({ type: 'transcript_chunk', text, isFinal, id, seq, clientTime, sourceLang: options.sourceLang, translations: options.translations });
+  }, [send]);
+
+  const sayAlive = useCallback((mic: boolean) => send({ type: 'alive', mic }), [send]);
+
+  const updateHiddenWords = useCallback((words: string[]) => {
+    setHiddenWords(words);
+    send({ type: 'update_hidden_words', payload: words });
+  }, [send]);
+
+  const updateHotkeys = useCallback((change: Partial<Record<HotkeyAction, string>>) => send({ type: 'update_hotkeys', payload: change }), [send]);
+
+  const updatePhrases = useCallback((items: Phrase[] | null) => {
+    setPhrases(items);
+    send({ type: 'update_phrases', payload: items });
   }, [send]);
 
   const hideSubtitles = useCallback(() => send({ type: 'hide_subtitles' }), [send]);
@@ -190,6 +227,8 @@ export function useServerSync() {
     isConnected,
     loaded,
     firstRun,
+    micOff,
+    sayAlive,
     activePort,
     style,
     language,
@@ -198,6 +237,13 @@ export function useServerSync() {
     keys,
     engine,
     overlay,
+    hiddenWords,
+    hotkeys,
+    phrases,
+    before,
+    updateHiddenWords,
+    updateHotkeys,
+    updatePhrases,
     updateStyle,
     applyPreset,
     updateLanguage,
