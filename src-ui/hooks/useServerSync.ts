@@ -1,18 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type {
-  StyleConfig,
-  TranslationConfig,
-  SubtitlePayload,
-  WsClientAction,
-  WsServerEvent,
-  StylePreset,
-  GlossaryItem,
-  OverlayStatus,
-} from '../../src-server/types/schema';
-import type { EngineStatus } from '../../src-server/services/ai-translator';
-import type { KeyStatus } from '../../src-server/services/key-store';
-import type { ProviderId } from '../../src-server/services/engines/types';
-import { BUILT_IN_PRESETS } from '../../src-server/types/presets';
+import {
+  BUILT_IN_PRESETS,
+  type EngineStatus,
+  type GlossaryItem,
+  type KeyStatus,
+  type OverlayStatus,
+  type ProviderId,
+  type StyleConfig,
+  type StylePreset,
+  type SubtitlePayload,
+  type TranslationConfig,
+  type WsClientAction,
+  type WsServerEvent,
+} from '../types';
 import { localTranslator } from '../lib/localTranslator';
 
 const DEFAULT_STYLE: StyleConfig = {

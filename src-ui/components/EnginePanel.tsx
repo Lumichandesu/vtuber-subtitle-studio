@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, CircleAlert, Cloud, Download, ExternalLink, Eye, EyeOff, KeyRound, LoaderCircle, Monitor, Sparkles, Bot, Trash2 } from 'lucide-react';
-import type { TranslationConfig } from '../../src-server/types/schema';
-import type { EngineStatus } from '../../src-server/services/ai-translator';
-import type { KeyStatus } from '../../src-server/services/key-store';
-import type { EngineErrorCode, ProviderId } from '../../src-server/services/engines/types';
+import type { EngineErrorCode, EngineStatus, KeyStatus, ProviderId, TranslationConfig } from '../types';
 import type { UILang } from '../i18n/translations';
 import { STUDIO_TEXT } from '../i18n/studio';
 import type { AppEdition } from '../App';

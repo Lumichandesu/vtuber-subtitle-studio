@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Mic, Wand } from 'lucide-react';
-import type { OverlayStatus, SubtitlePayload, TranslationConfig } from '../../src-server/types/schema';
+import type { OverlayStatus, SubtitlePayload, TranslationConfig } from '../types';
 import type { AudioDevice, SpeechProblem } from '../hooks/useSpeech';
 import type { LevelStore } from '../hooks/levelStore';
 import type { UILang } from '../i18n/translations';

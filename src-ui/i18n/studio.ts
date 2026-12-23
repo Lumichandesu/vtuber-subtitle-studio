@@ -1,4 +1,4 @@
-import type { EngineErrorCode, ProviderId } from '../../src-server/services/engines/types';
+import type { EngineErrorCode, ProviderId } from '../types';
 import type { SpeechProblem } from '../hooks/useSpeech';
 import type { UILang } from './translations';
 

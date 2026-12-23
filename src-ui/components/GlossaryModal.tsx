@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, Plus, Trash2, ArrowRight } from 'lucide-react';
-import type { GlossaryItem } from '../../src-server/types/schema';
+import type { GlossaryItem } from '../types';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import { Modal } from './Modal';

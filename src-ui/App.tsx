@@ -14,7 +14,7 @@ import { SoundboardHotkeys } from './components/SoundboardHotkeys';
 import { SubtitleHistoryPanel } from './components/SubtitleHistoryPanel';
 import { Modal } from './components/Modal';
 import { ProChip } from './components/ui';
-import type { TranslationConfig } from '../src-server/types/schema';
+import type { TranslationConfig } from './types';
 import type { UILang } from './i18n/translations';
 import { UI_TRANSLATIONS } from './i18n/translations';
 import { LAYOUT_TEXT } from './i18n/layout';

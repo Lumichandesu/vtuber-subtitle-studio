@@ -1,5 +1,5 @@
 ; Installer for VTuber Subtitle Studio. Built by scripts/package.ts:
-;   makensis -DVERSION=1.0.7 -DEDITION=Free -DFILES=build/free -DOUT=... src-native/installer.nsi
+;   makensis -DVERSION=1.0.8 -DEDITION=Free -DFILES=build/free -DOUT=... src-native/installer.nsi
 ;
 ; Installs for the current user only, so Windows asks for no administrator password. Settings and the
 ; downloaded translator live in %LOCALAPPDATA%\VTuber Subtitle Studio and survive an update.
@@ -104,7 +104,9 @@ Section
   !insertmacro CloseRunning
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\ui"
+  ; Up to 1.0.7 the server was a second program, and the overlay a file.
   RMDir /r "$INSTDIR\public"
+  Delete "$INSTDIR\vtuber-subtitle-server.exe"
   File /r "${FILES}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -129,13 +131,11 @@ SectionEnd
 Section "Uninstall"
   !insertmacro CloseRunning
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(removeData)" /SD IDNO IDNO keepData
-    nsExec::Exec '"$INSTDIR\vtuber-subtitle-server.exe" --forget-keys'
+    ExecWait '"$INSTDIR\${EXE}" --forget-keys'
     RMDir /r "${DATA}"
   keepData:
   RMDir /r "$INSTDIR\ui"
-  RMDir /r "$INSTDIR\public"
   Delete "$INSTDIR\${EXE}"
-  Delete "$INSTDIR\vtuber-subtitle-server.exe"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\Uninstall.exe"

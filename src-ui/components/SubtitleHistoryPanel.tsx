@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { History, Download, Trash2, Copy, Check } from 'lucide-react';
-import type { SubtitlePayload } from '../../src-server/types/schema';
+import type { SubtitlePayload } from '../types';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import { LAYOUT_TEXT } from '../i18n/layout';

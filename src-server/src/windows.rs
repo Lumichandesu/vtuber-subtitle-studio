@@ -1,0 +1,446 @@
+//! The program as a user of Windows sees it: an icon in the tray, the studio in a Chrome or Edge window
+//! of its own, and both closing together.
+use crate::app::App;
+use crate::util::{log, log_to, spawn};
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicIsize, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+use windows_sys::core::BOOL;
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+use windows_sys::Win32::System::DataExchange::*;
+use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Memory::*;
+use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Shell::*;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+const APP_NAME: &str = "VTuber Subtitle Studio";
+/// The title in index.html. An ordinary browser tab with this page has the browser's name after it, so
+/// only the program's own window is ever closed.
+const PAGE_TITLE: &str = "VTuber Subtitle Studio (Made By Lumichandesu)";
+const SINGLE: &str = "Local\\VTuberSubtitleStudio";
+
+const FROM_TRAY: u32 = WM_APP + 1;
+const OPEN: u32 = WM_APP + 2;
+const QUIT: u32 = WM_APP + 3;
+const MENU_OPEN: usize = 1;
+const MENU_COPY: usize = 2;
+const MENU_EXIT: usize = 3;
+
+struct Program {
+    app: Arc<App>,
+    data: PathBuf,
+}
+static PROGRAM: OnceLock<Program> = OnceLock::new();
+/// The hidden window that gets the tray's and our own messages.
+static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// What Windows sends when the taskbar was started anew and has forgotten the icon.
+static TASKBAR_IS_NEW: AtomicU32 = AtomicU32::new(0);
+/// Counts the browser windows opened, so only the last one's end closes the program.
+static OPENED: AtomicU64 = AtomicU64::new(0);
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+fn post(message: u32) {
+    let window = WINDOW.load(Ordering::Relaxed);
+    if window != 0 {
+        // SAFETY: a message with no pointers in it; a window that is gone makes it fail.
+        unsafe { PostMessageW(window as HWND, message, 0, 0) };
+    }
+}
+
+// ---- words ---------------------------------------------------------------------------------------
+
+fn say<'a>(th: &'a str, ja: &'a str, en: &'a str) -> &'a str {
+    // SAFETY: takes nothing and only returns a number.
+    match unsafe { GetUserDefaultUILanguage() } & 0x3ff {
+        0x1e => th,
+        0x11 => ja,
+        _ => en,
+    }
+}
+
+fn tell(text: &str) {
+    log(text);
+    // An automated run (the build's own check) has nobody to press OK.
+    if crate::env("VSS_NO_DIALOGS").is_none() {
+        // SAFETY: both strings end with a zero and outlive the call.
+        unsafe { MessageBoxW(null_mut(), wide(text).as_ptr(), wide(APP_NAME).as_ptr(), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND) };
+    }
+}
+
+// ---- start ---------------------------------------------------------------------------------------
+
+/// Runs the program until it is closed, and gives back its exit code.
+pub fn run(quit: bool) -> i32 {
+    // SAFETY: plain calls into Windows with zero-ended strings that outlive them. The handles stay open
+    // until the process ends, which is what holds the name.
+    let (open, stop) = unsafe {
+        let single = CreateMutexW(null(), 1, wide(SINGLE).as_ptr());
+        let first = GetLastError() != ERROR_ALREADY_EXISTS;
+        let open = CreateEventW(null(), 0, 0, wide(&format!("{SINGLE}.Open")).as_ptr());
+        let stop = CreateEventW(null(), 0, 0, wide(&format!("{SINGLE}.Quit")).as_ptr());
+        if !first {
+            // Already running: bring its window up, or (for the installer) close it and wait until it is gone.
+            if !quit {
+                AllowSetForegroundWindow(ASFW_ANY);
+                SetEvent(open);
+                return 0;
+            }
+            SetEvent(stop);
+            return if matches!(WaitForSingleObject(single, 15_000), WAIT_OBJECT_0 | WAIT_ABANDONED) { 0 } else { 1 };
+        }
+        (open as isize, stop as isize)
+    };
+    if quit {
+        return 0;
+    }
+
+    // Settings, the translation cache and the studio's own browser profile. An update never touches it.
+    let data = crate::env("VSS_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(crate::env("LOCALAPPDATA").unwrap_or_default()).join(APP_NAME));
+    let _ = std::fs::create_dir_all(&data);
+    let log_file = data.join("server.log");
+    log_to(&log_file);
+    std::panic::set_hook(Box::new(|p| log(&format!("[Bug] stopped at {}", p.location().map(|l| l.to_string()).unwrap_or_default()))));
+    take_over_old_settings(&data);
+    // Subtitles should not stutter while a game takes the processor.
+    // SAFETY: the handle stands for this process itself.
+    unsafe { SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) };
+
+    let app = match crate::start(data.join("vtuber_config.json"), |_| post(QUIT)) {
+        Ok(app) => app,
+        Err(err) => {
+            log(&format!("The server could not start: {err}"));
+            let text = say("โปรแกรมเริ่มทำงานไม่สำเร็จ รายละเอียดอยู่ในไฟล์นี้", "起動に失敗しました。詳しくはこのファイルをご覧ください。", "The program did not get going. This file has the details.");
+            tell(&format!("{text}\n\n{}", log_file.display()));
+            return 1;
+        }
+    };
+    let _ = PROGRAM.set(Program { app: app.clone(), data });
+
+    // SAFETY: the class and the window live as long as this thread, whose loop below serves them.
+    unsafe {
+        let class = wide("VTuberSubtitleStudio");
+        let mut c: WNDCLASSW = std::mem::zeroed();
+        c.lpfnWndProc = Some(on_message);
+        c.hInstance = GetModuleHandleW(null());
+        c.lpszClassName = class.as_ptr();
+        RegisterClassW(&c);
+        TASKBAR_IS_NEW.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Ordering::Relaxed);
+        // Never shown. A window that takes only messages would not hear that the taskbar is new.
+        let window = CreateWindowExW(0, class.as_ptr(), wide(APP_NAME).as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), c.hInstance, null());
+        WINDOW.store(window as isize, Ordering::Relaxed);
+        tray(window, NIM_ADD);
+
+        spawn("signals", move || loop {
+            let both = [open as HANDLE, stop as HANDLE];
+            match WaitForMultipleObjects(2, both.as_ptr(), 0, INFINITE) {
+                WAIT_OBJECT_0 => post(OPEN),
+                n if n == WAIT_OBJECT_0 + 1 => post(QUIT),
+                _ => return,
+            }
+        });
+        open_window();
+        let mut m: MSG = std::mem::zeroed();
+        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    }
+    app.close();
+    0
+}
+
+/// Before 1.0.6 the settings were beside the program. They move along the first time.
+fn take_over_old_settings(data: &Path) {
+    let Some(beside) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return };
+    for name in ["vtuber_config.json", "vtuber_translation_cache.sqlite"] {
+        if beside.join(name).is_file() && !data.join(name).exists() {
+            let _ = std::fs::copy(beside.join(name), data.join(name));
+        }
+    }
+}
+
+/// SAFETY: called by Windows on the thread that made the window.
+unsafe extern "system" fn on_message(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match message {
+        FROM_TRAY => match l as u32 & 0xffff {
+            WM_LBUTTONUP => open_window(),
+            WM_RBUTTONUP | WM_CONTEXTMENU => menu(window),
+            _ => {}
+        },
+        OPEN => open_window(),
+        QUIT => {
+            tray(window, NIM_DELETE);
+            close_window();
+            PostQuitMessage(0);
+        }
+        // Windows is shutting down or the user signs out: this may be the last moment to save.
+        WM_ENDSESSION if w != 0 => {
+            if let Some(p) = PROGRAM.get() {
+                p.app.close();
+            }
+        }
+        m if m != 0 && m == TASKBAR_IS_NEW.load(Ordering::Relaxed) => tray(window, NIM_ADD),
+        _ => return DefWindowProcW(window, message, w, l),
+    }
+    0
+}
+
+// ---- tray ----------------------------------------------------------------------------------------
+
+/// SAFETY: `window` is the program's own.
+unsafe fn tray(window: HWND, what: NOTIFY_ICON_MESSAGE) {
+    let mut n: NOTIFYICONDATAW = std::mem::zeroed();
+    n.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
+    n.hWnd = window;
+    n.uID = 1;
+    n.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    n.uCallbackMessage = FROM_TRAY;
+    // The icon the build puts into the program (scripts/package.ts); without one, the usual one of Windows.
+    let size = GetSystemMetrics(SM_CXSMICON);
+    n.hIcon = LoadImageW(GetModuleHandleW(null()), 1 as _, IMAGE_ICON, size, size, LR_SHARED) as HICON;
+    if n.hIcon.is_null() {
+        n.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
+    }
+    for (to, from) in n.szTip.iter_mut().zip(wide(APP_NAME)) {
+        *to = from;
+    }
+    Shell_NotifyIconW(what, &n);
+}
+
+/// SAFETY: `window` is the program's own.
+unsafe fn menu(window: HWND) {
+    let menu = CreatePopupMenu();
+    let add = |id: usize, text: &str| AppendMenuW(menu, MF_STRING, id, wide(text).as_ptr());
+    add(MENU_OPEN, say("เปิดหน้าต่างโปรแกรม", "ウィンドウを開く", "Open the studio"));
+    add(MENU_COPY, say("คัดลอกที่อยู่สำหรับ OBS", "OBS 用アドレスをコピー", "Copy the address for OBS"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, null());
+    add(MENU_EXIT, say("ปิดโปรแกรม", "終了", "Exit"));
+    SetMenuDefaultItem(menu, MENU_OPEN as u32, 0);
+    let mut at = POINT { x: 0, y: 0 };
+    GetCursorPos(&mut at);
+    // Without this the menu stays open when the user clicks elsewhere.
+    SetForegroundWindow(window);
+    let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, window, null());
+    DestroyMenu(menu);
+    match picked as usize {
+        MENU_OPEN => open_window(),
+        MENU_COPY => copy(window, &format!("{}overlay", address())),
+        MENU_EXIT => post(QUIT),
+        _ => {}
+    }
+}
+
+/// SAFETY: `window` is the program's own.
+unsafe fn copy(window: HWND, text: &str) {
+    let text = wide(text);
+    if OpenClipboard(window) == 0 {
+        return;
+    }
+    EmptyClipboard();
+    let memory = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2);
+    let to = GlobalLock(memory) as *mut u16;
+    if !to.is_null() {
+        to.copy_from_nonoverlapping(text.as_ptr(), text.len());
+        GlobalUnlock(memory);
+        // From here on the block belongs to the clipboard.
+        SetClipboardData(CF_UNICODETEXT as u32, memory as HANDLE);
+    }
+    CloseClipboard();
+}
+
+fn address() -> String {
+    format!("http://127.0.0.1:{}/", PROGRAM.get().map_or(0, |p| p.app.port()))
+}
+
+// ---- the studio's window -------------------------------------------------------------------------
+
+/// The browser window that shows the studio, with its process.
+fn studio_window() -> Option<(HWND, u32)> {
+    unsafe extern "system" fn look(window: HWND, found: LPARAM) -> BOOL {
+        let mut title = [0u16; 128];
+        let n = GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
+        if n > 0 && IsWindowVisible(window) != 0 && String::from_utf16_lossy(&title[..n as usize]) == PAGE_TITLE {
+            let mut id = 0;
+            GetWindowThreadProcessId(window, &mut id);
+            if matches!(program_of(id).as_deref(), Some("chrome.exe" | "msedge.exe")) {
+                *(found as *mut Option<(HWND, u32)>) = Some((window, id));
+                return 0;
+            }
+        }
+        1
+    }
+    let mut found = None;
+    // SAFETY: `look` runs only during this call, while `found` is alive.
+    unsafe { EnumWindows(Some(look), &mut found as *mut _ as LPARAM) };
+    found
+}
+
+/// The file name of a running program, in small letters.
+fn program_of(id: u32) -> Option<String> {
+    let mut path = [0u16; 1024];
+    let mut n = path.len() as u32;
+    // SAFETY: the handle is closed again, and Windows is told how long the buffer is.
+    let ok = unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
+        if process.is_null() {
+            return None;
+        }
+        let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut n);
+        CloseHandle(process);
+        ok
+    };
+    let path = String::from_utf16_lossy(&path[..n as usize]);
+    (ok != 0).then(|| path.rsplit('\\').next().unwrap_or_default().to_ascii_lowercase())
+}
+
+/// Whether a program of this name runs.
+pub fn is_running(name: &str) -> bool {
+    // SAFETY: the snapshot is closed again, and the entry says how large it is.
+    unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if all == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let mut one: PROCESSENTRY32W = std::mem::zeroed();
+        one.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(all, &mut one);
+        let mut found = false;
+        while more != 0 && !found {
+            let n = one.szExeFile.iter().position(|c| *c == 0).unwrap_or(one.szExeFile.len());
+            found = String::from_utf16_lossy(&one.szExeFile[..n]).eq_ignore_ascii_case(name);
+            more = Process32NextW(all, &mut one);
+        }
+        CloseHandle(all);
+        found
+    }
+}
+
+/// Where a browser is installed: where Windows was told, or in one of the usual folders.
+fn find_browser(exe: &str, usual: &str) -> Option<PathBuf> {
+    let key = wide(&format!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{exe}"));
+    let told = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().filter_map(|root| {
+        let mut path = [0u16; 1024];
+        let mut bytes = size_of_val(&path) as u32;
+        // SAFETY: Windows is told how long the buffer is, and ends what it writes with a zero.
+        let err = unsafe { RegGetValueW(root, key.as_ptr(), null(), RRF_RT_REG_SZ, null_mut(), path.as_mut_ptr().cast(), &mut bytes) };
+        let n = path.iter().position(|c| *c == 0)?;
+        (err == ERROR_SUCCESS).then(|| PathBuf::from(String::from_utf16_lossy(&path[..n]).trim_matches('"')))
+    });
+    let folders = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].into_iter().filter_map(|name| Some(PathBuf::from(crate::env(name)?).join(usual)));
+    told.chain(folders).find(|p| p.is_file())
+}
+
+fn open_window() {
+    // Never a second one: two studios would both listen to the mic.
+    if let Some((window, _)) = studio_window() {
+        // SAFETY: a window that has gone since makes these fail, no more.
+        unsafe {
+            if IsIconic(window) != 0 {
+                ShowWindow(window, SW_RESTORE);
+            }
+            SetForegroundWindow(window);
+        }
+        return;
+    }
+    // Chrome first: the free translator that needs no key is part of it, and only of some Edge installs.
+    let chrome = find_browser("chrome.exe", "Google\\Chrome\\Application\\chrome.exe").map(|p| (p, "chrome"));
+    let Some((browser, profile)) = chrome.or_else(|| find_browser("msedge.exe", "Microsoft\\Edge\\Application\\msedge.exe").map(|p| (p, "edge"))) else {
+        tell(say("ต้องมี Google Chrome หรือ Microsoft Edge โปรแกรมจะเปิดหน้านี้ในเบราว์เซอร์ที่มีให้แทน", "Google Chrome か Microsoft Edge が必要です。今あるブラウザで開きます。", "Google Chrome or Microsoft Edge is needed. The page opens in the browser you have instead."));
+        // SAFETY: zero-ended strings that outlive the call.
+        unsafe { ShellExecuteW(null_mut(), null(), wide(&address()).as_ptr(), null(), null(), SW_SHOWNORMAL) };
+        return;
+    };
+    // Its own profile: the mic permission and the downloaded translator stay with the program, and the
+    // settings that keep it at full speed behind a game apply even while the user's own browser is open.
+    let profile = PROGRAM.get().map(|p| p.data.join(profile)).unwrap_or_default();
+    let (x, y, width, height) = window_place();
+    let mut start = Command::new(browser);
+    start
+        .arg(format!("--app={}", address()))
+        .arg(format!("--user-data-dir={}", profile.display()))
+        .arg(format!("--window-size={width},{height}"))
+        .arg(format!("--window-position={x},{y}"))
+        .args(BROWSER_FLAGS)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(more) = crate::env("VSS_BROWSER_ARGS") {
+        start.raw_arg(more);
+    }
+    match start.spawn() {
+        Ok(browser) => watch(browser, profile.join("lockfile")),
+        Err(err) => tell(&format!("{}\n\n{err}", say("เปิดหน้าต่างไม่ได้", "ウィンドウを開けませんでした。", "The window could not open."))),
+    }
+}
+
+pub const BROWSER_FLAGS: &[&str] = &[
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--disable-search-engine-choice-screen",
+    "--disable-background-mode",
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+];
+
+/// Centred on the main screen, a little smaller than it. In the browser's units, which do not grow with
+/// the size of text set in Windows.
+fn window_place() -> (i32, i32, i32, i32) {
+    let mut s = RECT { left: 0, top: 0, right: 1280, bottom: 720 };
+    // SAFETY: Windows fills in one rectangle.
+    let zoom = unsafe {
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut s as *mut RECT).cast(), 0);
+        GetDpiForSystem().max(96) as i32
+    };
+    let unit = |n: i32| n * 96 / zoom;
+    let (left, top, w, h) = (unit(s.left), unit(s.top), unit(s.right - s.left), unit(s.bottom - s.top));
+    let (width, height) = ((w * 92 / 100).min(1600), (h * 92 / 100).min(960));
+    (left + (w - width) / 2, top + (h - height) / 2, width, height)
+}
+
+/// Closing the window ends the program. The browser keeps "lockfile" in its profile for as long as it
+/// runs; that is a surer sign than the process started here, which may hand over to another one.
+fn watch(mut browser: Child, lock_file: PathBuf) {
+    let turn = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
+    spawn("watch", move || {
+        let _ = browser.wait();
+        let mut gone = 0;
+        while gone < 3 {
+            std::thread::sleep(Duration::from_millis(400));
+            gone = if lock_file.exists() { 0 } else { gone + 1 };
+        }
+        if OPENED.load(Ordering::Relaxed) == turn {
+            post(QUIT);
+        }
+    });
+}
+
+fn close_window() {
+    for _ in 0..5 {
+        let Some((window, id)) = studio_window() else { return };
+        // SAFETY: the handle is closed again; a window or process that is gone makes these fail.
+        let ended = unsafe {
+            let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, id);
+            PostMessageW(window, WM_CLOSE, 0, 0);
+            let ended = !process.is_null() && WaitForSingleObject(process, 3000) == WAIT_OBJECT_0;
+            CloseHandle(process);
+            ended
+        };
+        if ended {
+            return;
+        }
+    }
+}

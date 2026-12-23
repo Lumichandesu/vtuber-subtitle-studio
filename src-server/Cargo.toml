@@ -1,0 +1,30 @@
+[package]
+name = "vtuber-subtitle-studio"
+version = "1.0.8"
+edition = "2021"
+description = "Live subtitles and translation for OBS"
+license-file = "../LICENSE"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+httparse = { version = "1", default-features = false, features = ["std"] }
+rusqlite = { version = "0.37", default-features = false, features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1_smol = "1"
+sha2 = { version = "0.10", default-features = false }
+# HTTPS with what the system has built in (Schannel and the certificates of Windows).
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Credentials",
+  "Win32_System_DataExchange", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory",
+  "Win32_System_Ole", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

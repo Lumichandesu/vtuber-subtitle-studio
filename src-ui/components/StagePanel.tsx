@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CircleAlert, EyeOff, Mic, MicOff, Send, Timer } from 'lucide-react';
-import type { SubtitlePayload, TranslationConfig } from '../../src-server/types/schema';
+import type { SubtitlePayload, TranslationConfig } from '../types';
 import type { Latency } from '../hooks/useServerSync';
 import type { SpeechProblem } from '../hooks/useSpeech';
 import type { LevelStore } from '../hooks/levelStore';

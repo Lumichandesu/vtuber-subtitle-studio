@@ -1,10 +1,14 @@
 /** Starts and stops a real OBS Studio for the end-to-end tour, with settings made for the test. */
+import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { authReply } from '../../src-server/services/obs';
 
 const EXE = 'C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe';
 const PASSWORD = 'test-only-password';
+
+const sha = (s: string) => createHash('sha256').update(s).digest('base64');
+/** The reply to OBS's challenge. */
+const authReply = (password: string, salt: string, challenge: string) => sha(sha(password + salt) + challenge);
 
 export class ObsUnderTest {
   private proc?: ReturnType<typeof Bun.spawn>;

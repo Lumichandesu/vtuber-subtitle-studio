@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import fs from 'fs';
 import path from 'path';
-import { bundledPackages, thirdPartyNotices } from '../scripts/notices';
+import { bundledCrates, bundledPackages, thirdPartyNotices } from '../scripts/notices';
 
 const read = (file: string) => fs.readFileSync(path.resolve(import.meta.dir, '..', file), 'utf-8');
 
@@ -15,15 +15,26 @@ describe('licences', () => {
 
   it('only ships packages whose licence allows it, each with its text', () => {
     const packages = bundledPackages();
-    expect(packages.map((p) => p.name)).toEqual(expect.arrayContaining(['react', 'elysia', 'lucide-react', 'tailwindcss']));
+    expect(packages.map((p) => p.name)).toEqual(expect.arrayContaining(['react', 'lucide-react', 'tailwindcss']));
     for (const p of packages) {
       expect([p.name, p.license]).toEqual([p.name, expect.stringMatching(/^(MIT|ISC)$/)]);
       expect(p.text).toMatch(/copyright/i);
     }
   });
 
-  it('puts the packages, the font and Bun in the notices', () => {
+  it('only ships crates whose licence allows it, each with its text', () => {
+    const crates = bundledCrates();
+    expect(crates.map((p) => p.name)).toEqual(expect.arrayContaining(['ureq', 'rusqlite', 'serde_json', 'windows-sys']));
+    // What is only needed on other systems or to build is not in the program.
+    for (const name of ['openssl', 'cc', 'syn']) expect(crates.map((p) => p.name)).not.toContain(name);
+    for (const p of crates) {
+      expect([p.name, p.license]).toEqual([p.name, expect.stringMatching(/\bMIT\b|^Zlib$|^BSD-3-Clause$/)]);
+      expect(p.text).toMatch(/copyright|permission is hereby granted/i);
+    }
+  });
+
+  it('puts them all in the notices, with the font', () => {
     const text = thirdPartyNotices();
-    for (const part of ['react 19', 'Kanit font', `Bun ${Bun.version}`, 'JavaScriptCore', 'GNU LIBRARY GENERAL PUBLIC LICENSE', 'Apache License']) expect(text).toContain(part);
+    for (const part of ['react 19', 'Kanit font', 'ureq 3', 'SQLite', 'The Rust Project Contributors', 'mingw-w64']) expect(text).toContain(part);
   });
 });
