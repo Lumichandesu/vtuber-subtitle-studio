@@ -8,6 +8,7 @@ type Availability = 'unavailable' | 'downloadable' | 'downloading' | 'available'
 
 interface BrowserTranslator {
   translate(text: string): Promise<string>;
+  destroy?(): void;
 }
 
 interface TranslatorFactory {
@@ -36,6 +37,17 @@ export function downloadOrder(pairs: Pair[]): Pair[] {
 
 /** A download that has not moved for this long is given up, so the button comes back. */
 const STUCK_MS = 90_000;
+/**
+ * True while the page is being left. Chrome 159 crashes, and the page that comes next with it, when a translator is
+ * asked for just before the page goes, as it can be when the window is loaded again right after a change of language.
+ */
+let leaving = false;
+globalThis.window?.addEventListener('beforeunload', () => {
+  leaving = true;
+  // A download looks like leaving at first, and then the page stays.
+  setTimeout(() => { leaving = false; }, 3000);
+});
+
 /** How long to wait before a line is tried again, each time. */
 const AGAIN_MS = [0, 250, 750];
 /** Set once the user asked for the translator, so a language picked later is fetched without asking again. */
@@ -90,7 +102,7 @@ export class LocalTranslator {
 
   /**
    * Looks at what the chosen languages need. What is already downloaded is started at once, or with
-   * `onlyIfNeeded` when the first line comes; what no chosen language needs any more is let go.
+   * `onlyIfNeeded` when the first line comes; what no chosen language needs any more is closed.
    */
   async use(source: string, targets: string[], onlyIfNeeded = false): Promise<void> {
     const no = ++this.checkNo;
@@ -99,9 +111,11 @@ export class LocalTranslator {
     this.pairs = downloadOrder(sources.flatMap((s) => targets.filter((t) => t !== s).map((t): Pair => [s, t])));
     this.failed = false;
     const wanted = new Set(onlyIfNeeded ? [] : this.pairs.map(keyOf));
-    // Only let go of, never closed with destroy(): in Chrome 159 the whole page crashes when it is loaded again
-    // some time after that. Chrome takes back the memory by itself a little later.
-    for (const key of this.made.keys()) if (!wanted.has(key)) this.made.delete(key);
+    for (const [key, translator] of this.made) {
+      if (wanted.has(key)) continue;
+      this.made.delete(key);
+      translator.destroy?.();
+    }
     const api = factory();
     if (!api) return this.set({ state: 'unsupported' });
     const idle = this.pairs.filter((p) => !this.there.has(keyOf(p)) || (!onlyIfNeeded && !this.made.has(keyOf(p))));
@@ -158,6 +172,7 @@ export class LocalTranslator {
     if (ready) return Promise.resolve(ready);
     const running = this.making.get(key);
     if (running) return running.promise;
+    if (leaving) return Promise.reject(new Error('the page is being left'));
 
     const limit = new AbortController();
     let timer = setTimeout(() => limit.abort(), STUCK_MS);

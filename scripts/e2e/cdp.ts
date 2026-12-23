@@ -102,7 +102,6 @@ export async function launchBrowser(
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`,
     '--no-first-run',
-    ...(process.env.E2E_FLAGS?.split(' ') ?? []),
     '--no-default-browser-check',
     ...(opts.headless ? ['--headless=new'] : []),
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
@@ -142,11 +141,6 @@ export async function connectBrowser(port: number, proc?: ReturnType<typeof Bun.
     await c.send('Inspector.enable');
     await c.send('Page.enable');
     await c.send('Runtime.enable');
-    if (process.env.E2E_PATCH) await c.send('Page.addScriptToEvaluateOnNewDocument', { source: process.env.E2E_PATCH });
-    const lines: string[] = [];
-    c.on('Runtime.consoleAPICalled', (p: any) => { const t = p.args.map((a: any) => a.value ?? a.description).join(' '); if (t.startsWith('TR ')) lines.push(`${new Date(p.timestamp).toISOString().slice(17, 23)} ${t}`); });
-    c.on('Page.frameNavigated', (p: any) => { if (!p.frame.parentId) lines.push(`${new Date().toISOString().slice(17, 23)} NAVIGATED ${p.frame.url}`); });
-    c.on('Inspector.targetCrashed', () => console.log([`${new Date().toISOString().slice(17, 23)} CRASH`, ...lines.slice(-40)].join('\n   ')));
     const page: Page = {
       targetId,
       send: c.send,
@@ -168,7 +162,6 @@ export async function connectBrowser(port: number, proc?: ReturnType<typeof Bun.
           c.on('Page.loadEventFired', () => resolve());
           c.on('Inspector.targetCrashed', () => reject(new Error(`the page crashed while ${url} was loading`)));
         });
-        lines.push(`${new Date().toISOString().slice(17, 23)} GOTO ${url}`);
         const [late] = await Promise.all([Promise.race([loaded.then(() => false), Bun.sleep(30_000).then(() => true)]), c.send('Page.navigate', { url })]);
         if (late) throw new Error(`${url} was still loading after 30 s`);
       },
