@@ -80,9 +80,9 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
             placeholder={t.replacementPlaceholder}
             value={newReplacement}
             onChange={(e) => setNewReplacement(e.target.value)}
-            className="field sm:col-span-4"
+            className="field sm:col-span-3"
           />
-          <button type="submit" className="btn btn-primary sm:col-span-2">
+          <button type="submit" className="btn btn-primary sm:col-span-3">
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>{t.addTermBtn}</span>
           </button>

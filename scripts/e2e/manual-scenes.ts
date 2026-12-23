@@ -80,7 +80,7 @@ export const SCENES: Scene[] = [
       { at: press(UI_TRANSLATIONS[l].stopMicBtn, 'main') + ` ?? ${press(UI_TRANSLATIONS[l].testMicBtn, 'main')}`, from: 'left', arrow: 0 },
       { at: q('[role=tablist]'), from: 'left', arrow: 0 },
       { at: `${q('#history-title')}.closest('section')`, from: 'left', arrow: 0, along: 0.3 },
-      { at: press(UI_TRANSLATIONS[l].step4Btn, 'header'), from: 'left', arrow: 0 },
+      { at: press(UI_TRANSLATIONS[l].step4Btn, 'header'), from: 'right', arrow: 0 },
     ],
   },
   {

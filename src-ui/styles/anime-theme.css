@@ -190,6 +190,10 @@ body {
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     cursor: pointer;
   }
+  /* The icon keeps its size in a narrow button. */
+  .btn > svg {
+    flex-shrink: 0;
+  }
   .btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .btn-primary {
     background: var(--blue);
