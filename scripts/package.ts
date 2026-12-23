@@ -5,8 +5,8 @@
  *   bun run package --edition pro --out dir   -> dir/VTuber-Subtitle-Studio-Setup.exe
  *
  * Works on Windows and on Linux. It needs, besides Bun:
- * - a C# compiler: csc.exe, part of every Windows, or `mcs` with Microsoft's reference
- *   assemblies (Debian and Ubuntu: mono-devel);
+ * - Rust (https://rustup.rs). On Linux also the Windows target and a linker for it:
+ *   `rustup target add x86_64-pc-windows-gnu` and mingw-w64 (Debian and Ubuntu: gcc-mingw-w64-x86-64);
  * - NSIS for the installer (`nsis`; on Windows https://nsis.sourceforge.io). With --no-installer it
  *   stops at the program folder, which runs as it is.
  *
@@ -14,6 +14,7 @@
  */
 import { $ } from 'bun';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { parseArgs } from 'util';
 import * as ResEdit from 'resedit';
@@ -34,44 +35,28 @@ process.chdir(root);
 fs.rmSync(files, { recursive: true, force: true });
 fs.mkdirSync(files, { recursive: true });
 
-console.log(`[1/4] Studio (${edition}) ${version}`);
+console.log(`[1/3] Studio (${edition}) ${version}`);
 await $`bun x vite build --outDir ${path.join(files, 'ui')} --emptyOutDir --logLevel warn`.env({ ...process.env, VITE_APP_EDITION: edition });
-
-console.log('[2/4] Server');
-const target = 'bun-windows-x64-baseline';
-const buildServer = (...more: string[]) => $`bun build src-server/server.ts --compile --minify --target=${target} --outfile=${path.join(files, 'vtuber-subtitle-server.exe')} ${more}`.quiet();
-// The file is Bun with the server inside, so without this step Windows shows it as "Bun" by "Oven".
-// Bun can only set these details when it builds on Windows; this way works everywhere.
-const plainBun = path.join((await $`bun pm cache`.text()).trim(), `${target}-v${Bun.version}`);
-if (!fs.existsSync(plainBun)) await buildServer(); // downloads it
-const namedBun = path.join(root, 'dist', `${target}.exe`);
-nameServer(plainBun, namedBun);
-await buildServer(`--compile-executable-path=${namedBun}`);
-fs.mkdirSync(path.join(files, 'public'));
-fs.copyFileSync(path.join(root, 'src-server', 'public', 'overlay.html'), path.join(files, 'public', 'overlay.html'));
 // With Windows line ends: the installer shows the licence on a page of its own.
 const windowsText = (text: string) => text.replace(/\r?\n/g, '\r\n');
 fs.writeFileSync(path.join(files, 'LICENSE.txt'), windowsText(fs.readFileSync(edition === 'pro' ? path.join(native, 'licenses', 'PRO.txt') : path.join(root, 'LICENSE'), 'utf-8')));
 fs.writeFileSync(path.join(files, 'THIRD-PARTY-NOTICES.txt'), windowsText(thirdPartyNotices()));
 
-console.log('[3/4] Launcher');
-const launcher = path.join(files, 'VTuber-Subtitle-Studio.exe');
-const csc = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
-const flag = process.platform === 'win32' ? '/' : '-';
-// The version shown in the file's properties comes from here.
-const info = path.join(root, 'dist', 'Version.cs');
-fs.writeFileSync(info, `[assembly: System.Reflection.AssemblyVersion("${version}.0")]\n[assembly: System.Reflection.AssemblyFileVersion("${version}.0")]\n`);
-// On Linux: checked against .NET Framework 4.6, the oldest a Windows 10 can have. Mono's own library has
-// methods that Windows lacks, and a program built with those stops on the first of them.
-const compiler = process.platform === 'win32' ? [csc] : ['mcs', '-sdk:4.6-api'];
-await $`${compiler} ${flag}nologo ${flag}langversion:5 ${flag}target:winexe ${flag}optimize+ ${flag}platform:anycpu ${flag}win32icon:${path.join(native, 'app.ico')} ${flag}r:System.dll ${flag}r:System.Core.dll ${flag}r:System.Drawing.dll ${flag}r:System.Windows.Forms.dll ${flag}out:${launcher} ${path.join(native, 'Launcher.cs')} ${info}`;
+console.log('[2/3] Program');
+const crate = path.join(root, 'src-server');
+const target = process.platform === 'win32' ? 'x86_64-pc-windows-msvc' : 'x86_64-pc-windows-gnu';
+// The folders of whoever builds it are nobody's business.
+const cargoHome = process.env.CARGO_HOME ?? path.join(os.homedir(), '.cargo');
+const flags = [`--remap-path-prefix=${cargoHome}=cargo`, `--remap-path-prefix=${root}=.`, ...(process.platform === 'win32' ? ['-Ctarget-feature=+crt-static'] : [])];
+await $`cargo build --release --locked --target ${target}`.cwd(crate).env({ ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') });
+nameProgram(path.join(crate, 'target', target, 'release', 'vtuber-subtitle-studio.exe'), path.join(files, 'VTuber-Subtitle-Studio.exe'));
 
 if (arg['no-installer']) {
   console.log(`Done: ${files}`);
   process.exit(0);
 }
 
-console.log('[4/4] Installer');
+console.log('[3/3] Installer');
 const makensis = process.platform === 'win32' ? ['C:\\Program Files (x86)\\NSIS\\makensis.exe', 'C:\\Program Files\\NSIS\\makensis.exe'].find((p) => fs.existsSync(p)) : Bun.which('makensis');
 if (!makensis) throw new Error('NSIS is not installed. Install it, or use --no-installer.');
 fs.mkdirSync(out, { recursive: true });
@@ -83,27 +68,44 @@ const hash = new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 fs.writeFileSync(`${setup}.sha256.txt`, `${hash}  ${path.basename(setup)}\n`);
 console.log(`Done: ${setup}\n${(bytes.length / 1048576).toFixed(1)} MB, SHA-256 ${hash}`);
 
-/** Copies Bun with this program's icon, name and owner in the file's details. */
-function nameServer(from: string, to: string) {
+/** Copies the program with its icon, the details Windows shows, and what it says to Windows about itself. */
+function nameProgram(from: string, to: string) {
   const exe = ResEdit.NtExecutable.from(fs.readFileSync(from), { ignoreCert: true });
   const res = ResEdit.NtExecutableResource.from(exe);
   const lang = 1033;
   const icon = ResEdit.Data.IconFile.from(fs.readFileSync(path.join(native, 'app.ico')));
-  const group = ResEdit.Resource.IconGroupEntry.fromEntries(res.entries)[0];
-  ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, group.id, group.lang, icon.icons.map((i) => i.data));
-  const details = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0];
+  // Number 1: Explorer shows the first one, and the tray asks for it (src-server/src/windows.rs).
+  ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, 1, lang, icon.icons.map((i) => i.data));
+  const details = ResEdit.Resource.VersionInfo.createEmpty();
   const [major, minor, patch] = version.split('.').map(Number);
+  details.lang = lang;
   details.setFileVersion(major, minor, patch, 0, lang);
   details.setProductVersion(major, minor, patch, 0, lang);
   details.setStringValues({ lang, codepage: 1200 }, {
     ProductName: 'VTuber Subtitle Studio',
-    FileDescription: 'VTuber Subtitle Studio (subtitle server)',
+    FileDescription: 'VTuber Subtitle Studio',
     CompanyName: 'Yomumi',
-    LegalCopyright: 'Copyright (c) 2026 Yomumi. Contains Bun, see THIRD-PARTY-NOTICES.txt',
-    InternalName: 'vtuber-subtitle-server',
-    OriginalFilename: 'vtuber-subtitle-server.exe',
+    LegalCopyright: 'Copyright (c) 2026 Yomumi',
+    InternalName: 'VTuber-Subtitle-Studio',
+    OriginalFilename: 'VTuber-Subtitle-Studio.exe',
   });
   details.outputToResourceEntries(res.entries);
+  // Today's look for message boxes, sharp text on every screen, no question for an administrator.
+  const manifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="Yomumi.VTuberSubtitleStudio" version="${version}.0"/>
+  <dependency><dependentAssembly><assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application><supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/></application></compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>
+    <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+    <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+  </windowsSettings></application>
+</assembly>`;
+  res.entries = res.entries.filter((e) => e.type !== 24);
+  res.entries.push({ type: 24, id: 1, lang, codepage: 65001, bin: new TextEncoder().encode(manifest).buffer as ArrayBuffer });
   res.outputResource(exe);
   fs.writeFileSync(to, Buffer.from(exe.generate()));
 }

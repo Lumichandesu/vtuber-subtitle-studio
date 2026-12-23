@@ -16,7 +16,7 @@ import os from 'os';
 import path from 'path';
 import { parseArgs } from 'util';
 import { findBrowser, launchBrowser } from './cdp';
-import { click, startApp } from './app';
+import { browserFlags, click, startApp } from './app';
 
 const { values: arg } = parseArgs({
   options: {
@@ -100,8 +100,7 @@ const browser = await launchBrowser(findBrowser('chrome')!, {
   profileDir,
   args: [
     '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}%noloop`,
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-    '--window-size=1280,800',
+    ...browserFlags(path.resolve(arg.root!)),
   ],
 });
 try {
@@ -111,6 +110,11 @@ try {
   await studio.send('Browser.grantPermissions', { permissions: ['audioCapture'] }).catch(() => {});
   await studio.send('Page.addScriptToEvaluateOnNewDocument', { source: LISTEN });
   await studio.goto(`${app.base}/?guide=0&lang=en`);
+  // Side by side: a window that is covered is not painted, and OBS always paints its page.
+  for (const [p, left] of [[overlay, 0], [studio, 510]] as const) {
+    const { windowId } = await p.send('Browser.getWindowForTarget');
+    await p.send('Browser.setWindowBounds', { windowId, bounds: { left, top: 0, width: 500, height: 700 } });
+  }
   // The mic comes on by itself where it can; otherwise press the button, as a user would.
   await studio.waitFor('window.__opened', 2000).catch(() => click(studio, /start mic/i));
   if (arg.minimized) {

@@ -218,15 +218,19 @@ try {
       const x = lang(code);
       await studio!.goto(`${app.base}/?lang=${code}&guide=0`);
       await click(studio!, x.t.manualBtn);
-      for (const s of MANUAL[code]) {
+      const pages = MANUAL[code].filter((s) => !s.fileOnly);
+      for (const s of pages) {
         await click(studio!, s.title, '[role=dialog]');
         await studio!.waitFor(`document.querySelector('[role=dialog] article h3')?.innerText === ${JSON.stringify(s.title)}`);
         if (code === 'th' || s.id === 'start') {
+          await studio!.eval(`Promise.all([...document.querySelectorAll('article img')].map((i) => i.decode()))`);
           await Bun.sleep(150);
           await shot(`manual-${code}-${s.id}`);
         }
       }
-      return `${MANUAL[code].length} pages`;
+      const broken = await studio!.eval<number>(`[...document.querySelectorAll('article img')].filter((i) => i.complete && !i.naturalWidth).length`);
+      if (broken) throw new Error(`${broken} picture(s) did not load`);
+      return `${pages.length} pages`;
     });
   }
   // The notices are made with the program, so scripts/e2e/installer.ts checks those.

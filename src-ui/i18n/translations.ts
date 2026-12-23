@@ -78,6 +78,7 @@ export interface TranslationDictionary {
   proFeature5Title: string;
   proFeature5Desc: string;
   manualBtn: string;
+  zoomPicture: string;
   buyOnGumroad: string;
   oneLangInFree: string;
   glossaryModalTitle: string;
@@ -173,6 +174,7 @@ export const UI_TRANSLATIONS: Record<UILang, TranslationDictionary> = {
     proFeature5Title: 'ใช้ API key ของตัวเอง',
     proFeature5Desc: 'แปลด้วย Google Gemini, Google Cloud หรือ OpenAI ด้วยคีย์ของคุณ เก็บในเครื่องเท่านั้น',
     manualBtn: 'คู่มือ',
+    zoomPicture: 'กดเพื่อดูภาพใหญ่',
     buyOnGumroad: 'ซื้อรุ่น PRO บน Gumroad',
     oneLangInFree: 'รุ่นฟรีเลือกได้ 1 ภาษา',
     glossaryModalTitle: 'พจนานุกรมคำเฉพาะของช่อง',
@@ -267,6 +269,7 @@ export const UI_TRANSLATIONS: Record<UILang, TranslationDictionary> = {
     proFeature5Title: '自分の API キーで翻訳',
     proFeature5Desc: 'Google Gemini、Google Cloud、OpenAI を自分のキーで使えます。キーはこの PC にだけ保存されます',
     manualBtn: '使い方',
+    zoomPicture: '押すと大きく表示',
     buyOnGumroad: 'Gumroad で PRO 版を購入',
     oneLangInFree: '無料版は 1 言語まで',
     glossaryModalTitle: 'チャンネル用語辞書',
@@ -361,6 +364,7 @@ export const UI_TRANSLATIONS: Record<UILang, TranslationDictionary> = {
     proFeature5Title: 'Your own API key',
     proFeature5Desc: 'Translate with Google Gemini, Google Cloud or OpenAI on your own key, kept on your PC only',
     manualBtn: 'Manual',
+    zoomPicture: 'Press for a larger picture',
     buyOnGumroad: 'Get PRO on Gumroad',
     oneLangInFree: 'Free edition: 1 language',
     glossaryModalTitle: 'Channel term dictionary',

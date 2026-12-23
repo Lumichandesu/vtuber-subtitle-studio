@@ -38,7 +38,6 @@
       align-items: center;
       transition: opacity 0.3s ease-out;
       opacity: 0;
-      will-change: opacity;
     }
 
     /* A new line is readable on its first frame; only leaving is animated. */
@@ -55,8 +54,6 @@
       padding: 20px 36px;
       border-radius: 18px;
       background: rgba(0, 0, 0, 0.85);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
       border: 1.5px solid rgba(255, 255, 255, 0.2);
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7), 0 0 15px rgba(255, 255, 255, 0.1);
       max-width: 95%;
@@ -65,7 +62,7 @@
 
     .romaji-text {
       font-size: 16px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: 0.5px;
       color: rgba(255, 255, 255, 0.85);
       margin-bottom: -2px;
@@ -175,6 +172,7 @@
     const sourceContent = document.getElementById('source-content');
     const translationsBox = document.getElementById('translations-box');
 
+    // Only the two weights in use: every further one is another long list of files for OBS to go through.
     function loadDynamicFont(family) {
       if (!family) return;
       const cleanFam = family.replace(/["']/g, '');
@@ -183,7 +181,7 @@
         const link = document.createElement('link');
         link.id = linkId;
         link.rel = 'stylesheet';
-        link.href = `https://fonts.googleapis.com/css2?family=${cleanFam.replace(/\s+/g, '+')}:wght@600;700;800;900&display=swap`;
+        link.href = `https://fonts.googleapis.com/css2?family=${cleanFam.replace(/\s+/g, '+')}:wght@700;800&display=swap`;
         document.head.appendChild(link);
       }
     }
@@ -293,7 +291,7 @@
           lines.delete(lang);
         }
       }
-      for (const [lang, text] of wanted) {
+      wanted.forEach(([lang, text], place) => {
         let line = lines.get(lang);
         if (!line) {
           const row = document.createElement('div');
@@ -310,8 +308,9 @@
           lines.set(lang, line);
         }
         if (line.text.textContent !== text) line.text.textContent = text;
-        translationsBox.append(line.row); // keeps the order the languages were picked in
-      }
+        // Keeps the order the languages were picked in, and touches nothing that is already in place.
+        if (translationsBox.children[place] !== line.row) translationsBox.insertBefore(line.row, translationsBox.children[place] || null);
+      });
     }
 
     function renderSubtitle(subtitle) {
@@ -329,7 +328,7 @@
 
       romajiLine.textContent = subtitle.romaji || '';
       romajiLine.style.display = subtitle.romaji && currentStyle.showRomaji ? 'block' : 'none';
-      sourceContent.textContent = subtitle.rawText || '';
+      if (sourceContent.textContent !== subtitle.rawText) sourceContent.textContent = subtitle.rawText || '';
       renderTranslations(subtitle.translations);
       container.classList.add('visible');
       reportShown(subtitle.id, seq, lines.size > 0 && subtitle.translatedSeq === seq);

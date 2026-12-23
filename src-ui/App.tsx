@@ -14,7 +14,7 @@ import { SoundboardHotkeys } from './components/SoundboardHotkeys';
 import { SubtitleHistoryPanel } from './components/SubtitleHistoryPanel';
 import { Modal } from './components/Modal';
 import { ProChip } from './components/ui';
-import type { TranslationConfig } from '../src-server/types/schema';
+import type { TranslationConfig } from './types';
 import type { UILang } from './i18n/translations';
 import { UI_TRANSLATIONS } from './i18n/translations';
 import { LAYOUT_TEXT } from './i18n/layout';
@@ -228,8 +228,6 @@ export const App: React.FC = () => {
         <div className="lg:col-span-7 space-y-5 min-w-0">
           <StagePanel
             language={language}
-            latest={server.latestSubtitle}
-            latency={server.latency}
             isRecording={speech.isRecording}
             problem={speech.problem}
             levelStore={speech.levelStore}
@@ -247,7 +245,6 @@ export const App: React.FC = () => {
             onTriggerPhrase={(text, translations) => (edition === 'free' ? openPro() : sendTranscript(text, true, { id: `phrase_${Date.now()}`, translations }))}
           />
           <SubtitleHistoryPanel
-            history={server.subtitleHistory}
             uiLang={uiLang}
             edition={edition}
             onClear={server.clearHistory}
@@ -331,7 +328,6 @@ export const App: React.FC = () => {
         {dialog === 'guide' && server.loaded && (
           <GuideModal
             language={language}
-            latest={server.latestSubtitle}
             overlay={server.overlay}
             activePort={server.activePort}
             uiLang={uiLang}

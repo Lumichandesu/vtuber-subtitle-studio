@@ -1,5 +1,5 @@
 import React from 'react';
-import type { TranslationConfig } from '../../src-server/types/schema';
+import type { TranslationConfig } from '../types';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import type { AppEdition } from '../App';

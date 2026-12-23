@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import type { StyleConfig, StylePreset } from '../../src-server/types/schema';
+import type { StyleConfig, StylePreset } from '../types';
 import { useLocalFonts } from '../hooks/useLocalFonts';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';

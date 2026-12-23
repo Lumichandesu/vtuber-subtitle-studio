@@ -1,5 +1,5 @@
 ; Installer for VTuber Subtitle Studio. Built by scripts/package.ts:
-;   makensis -DVERSION=1.0.7 -DEDITION=Free -DFILES=build/free -DOUT=... src-native/installer.nsi
+;   makensis -DVERSION=1.0.8 -DEDITION=Free -DFILES=build/free -DOUT=... src-native/installer.nsi
 ;
 ; Installs for the current user only, so Windows asks for no administrator password. Settings and the
 ; downloaded translator live in %LOCALAPPDATA%\VTuber Subtitle Studio and survive an update.
@@ -36,6 +36,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Yomumi"
 
 !define MUI_ICON "app.ico"
 !define MUI_UNICON "app.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "installer-side.bmp"
 !define MUI_ABORTWARNING_CANCEL_DEFAULT
 !define MUI_WELCOMEPAGE_TITLE "$(welcomeTitle)"
 !define MUI_WELCOMEPAGE_TEXT "$(welcomeText)"
@@ -59,9 +60,9 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Yomumi"
 LangString welcomeTitle ${LANG_ENGLISH} "Install ${APP}"
 LangString welcomeTitle ${LANG_THAI} "ติดตั้ง ${APP}"
 LangString welcomeTitle ${LANG_JAPANESE} "${APP} のインストール"
-LangString welcomeText ${LANG_ENGLISH} "Live subtitles and translation for OBS, in Thai, Japanese and English.$\r$\n$\r$\nIt installs for your account only and takes about a minute. Nothing else is needed, but Google Chrome gives you the free translator.$\r$\n$\r$\nPress Install to begin."
-LangString welcomeText ${LANG_THAI} "ซับสดพร้อมคำแปลสำหรับ OBS ภาษาไทย ญี่ปุ่น และอังกฤษ$\r$\n$\r$\nติดตั้งเฉพาะบัญชีของคุณ ใช้เวลาราวหนึ่งนาที ไม่ต้องลงอะไรเพิ่ม แต่ถ้ามี Google Chrome จะใช้ตัวแปลฟรีได้$\r$\n$\r$\nกดติดตั้งเพื่อเริ่ม"
-LangString welcomeText ${LANG_JAPANESE} "OBS 用のリアルタイム字幕と翻訳です。タイ語、日本語、英語に対応しています。$\r$\n$\r$\n現在のアカウントだけにインストールし、1 分ほどで終わります。追加のソフトは不要ですが、Google Chrome があると無料の翻訳が使えます。$\r$\n$\r$\n「インストール」を押して始めてください。"
+LangString welcomeText ${LANG_ENGLISH} "Live subtitles and translation for OBS, in Thai, Japanese and English.$\r$\n$\r$\nIt installs for your account only and takes a few seconds. Nothing else is needed, but Google Chrome gives you the free translator.$\r$\n$\r$\nPress Next to begin."
+LangString welcomeText ${LANG_THAI} "ซับสดพร้อมคำแปลสำหรับ OBS ภาษาไทย ญี่ปุ่น และอังกฤษ$\r$\n$\r$\nติดตั้งเฉพาะบัญชีของคุณ ใช้เวลาไม่กี่วินาที ไม่ต้องลงอะไรเพิ่ม แต่ถ้ามี Google Chrome จะใช้ตัวแปลฟรีได้$\r$\n$\r$\nกดต่อไปเพื่อเริ่ม"
+LangString welcomeText ${LANG_JAPANESE} "OBS 用のリアルタイム字幕と翻訳です。タイ語、日本語、英語に対応しています。$\r$\n$\r$\n現在のアカウントだけにインストールし、数秒で終わります。追加のソフトは不要ですが、Google Chrome があると無料の翻訳が使えます。$\r$\n$\r$\n「次へ」を押して始めてください。"
 LangString finishTitle ${LANG_ENGLISH} "Ready"
 LangString finishTitle ${LANG_THAI} "พร้อมใช้แล้ว"
 LangString finishTitle ${LANG_JAPANESE} "準備ができました"
@@ -82,6 +83,13 @@ LangString removeData ${LANG_THAI} "ลบการตั้งค่า API key
 LangString removeData ${LANG_JAPANESE} "設定、保存した API キー、過去の翻訳も削除しますか？"
 
 Function .onInit
+  ; /LANG=1054 (Thai), 1041 (Japanese) or 1033 (English) picks the language, for a Windows in another one.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/LANG=" $1
+  ${IfNot} ${Errors}
+    StrCpy $LANGUAGE $1
+  ${EndIf}
   ${IfNot} ${AtLeastWin10}
   ${OrIfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "$(needsWindows)" /SD IDOK
@@ -104,7 +112,9 @@ Section
   !insertmacro CloseRunning
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\ui"
+  ; Up to 1.0.7 the server was a second program, and the overlay a file.
   RMDir /r "$INSTDIR\public"
+  Delete "$INSTDIR\vtuber-subtitle-server.exe"
   File /r "${FILES}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -129,13 +139,11 @@ SectionEnd
 Section "Uninstall"
   !insertmacro CloseRunning
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(removeData)" /SD IDNO IDNO keepData
-    nsExec::Exec '"$INSTDIR\vtuber-subtitle-server.exe" --forget-keys'
+    ExecWait '"$INSTDIR\${EXE}" --forget-keys'
     RMDir /r "${DATA}"
   keepData:
   RMDir /r "$INSTDIR\ui"
-  RMDir /r "$INSTDIR\public"
   Delete "$INSTDIR\${EXE}"
-  Delete "$INSTDIR\vtuber-subtitle-server.exe"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
   Delete "$INSTDIR\Uninstall.exe"

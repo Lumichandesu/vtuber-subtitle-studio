@@ -34,3 +34,6 @@ Thumbs.db
 
 # Editor summaries (not used by the app)
 *.metadata.json
+
+# Rust
+src-server/target/

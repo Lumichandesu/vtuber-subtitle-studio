@@ -32,6 +32,8 @@ const RENEW_AFTER_MS = 4 * 60_000;
 /** Talking this long with nothing recognised means the recogniser is stuck. */
 const STUCK_AFTER_MS = 8000;
 const WATCH_MS = 500;
+/** How often the meter moves. Following every picture of the screen kept the graphics chip busy for nothing. */
+const METER_MS = 80;
 
 const Recognition = (): any => (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
 
@@ -57,7 +59,6 @@ interface Session {
   lastResultAt: number;
   talkingSince: number | null;
   cancels: Set<() => void>;
-  frame: number;
 }
 
 export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0.01, onLine }: UseSpeechProps) {
@@ -65,7 +66,7 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
   const [problem, setProblem] = useState<SpeechProblem | null>(null);
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [selectedDeviceId, setSelected] = useState<string>(() => localStorage.getItem(DEVICE_KEY) ?? 'default');
-  // Read every animation frame; kept out of React state so the studio doesn't re-render each frame.
+  // Changes many times a second, so it is kept out of React state.
   const levelStoreRef = useRef<LevelStore | null>(null);
   if (!levelStoreRef.current) levelStoreRef.current = createLevelStore();
   const levelStore = levelStoreRef.current;
@@ -105,7 +106,6 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
     s.stopped = true;
     s.tracker.reset();
     for (const cancel of s.cancels) cancel();
-    cancelAnimationFrame(s.frame);
     try { s.rec?.abort(); } catch {}
     for (const t of [...s.stream.getTracks(), s.track]) t.stop();
     s.context.close().catch(() => {});
@@ -152,7 +152,8 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
       return false;
     }
 
-    const context = new AudioContext({ latencyHint: 'interactive' });
+    // Without the studio sound the context only measures the level: it needs no loudspeaker and no hurry.
+    const context = new AudioContext(studioMicMode ? { latencyHint: 'interactive' } : ({ latencyHint: 'playback', sinkId: { type: 'none' } } as AudioContextOptions));
     void context.resume().catch(() => {});
     const source = context.createMediaStreamSource(stream);
     const analyser = context.createAnalyser();
@@ -173,7 +174,7 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
     }
 
     const s: Session = {
-      stopped: false, stream, context, analyser, track, rec: null, recStartedAt: 0, lastResultAt: 0, talkingSince: null, cancels: new Set(), frame: 0,
+      stopped: false, stream, context, analyser, track, rec: null, recStartedAt: 0, lastResultAt: 0, talkingSince: null, cancels: new Set(),
       tracker: new LineTracker(`mic${Date.now().toString(36)}`, (line) => latest.current.onLine(line, Date.now())),
     };
     session.current = s;
@@ -253,7 +254,7 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
       try { old.abort(); } catch {}
     };
 
-    // The meter follows the screen; the watch keeps going when the window is hidden.
+    // The meter rests while nobody sees it; the watch keeps going.
     const data = new Uint8Array(analyser.frequencyBinCount);
     const readLevel = () => {
       analyser.getByteFrequencyData(data);
@@ -262,12 +263,12 @@ export function useSpeech({ sourceLang, sttMode, studioMicMode, vadThreshold = 0
       return sum / data.length / 255;
     };
     const draw = () => {
-      if (s.stopped) return;
+      if (document.hidden) return;
       const level = readLevel();
       levelStore.set(level, level > vadThreshold);
-      s.frame = requestAnimationFrame(draw);
     };
-    draw();
+    const meter = setInterval(draw, METER_MS);
+    s.cancels.add(() => clearInterval(meter));
     const watch = () => {
       const now = Date.now();
       const talking = readLevel() > Math.max(vadThreshold * 4, 0.04);

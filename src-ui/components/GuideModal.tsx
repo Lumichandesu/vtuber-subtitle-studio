@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Mic, Wand } from 'lucide-react';
-import type { OverlayStatus, SubtitlePayload, TranslationConfig } from '../../src-server/types/schema';
+import type { OverlayStatus, TranslationConfig } from '../types';
+import { useCaptions } from '../hooks/captionStore';
 import type { AudioDevice, SpeechProblem } from '../hooks/useSpeech';
 import type { LevelStore } from '../hooks/levelStore';
 import type { UILang } from '../i18n/translations';
@@ -19,7 +20,6 @@ import { ObsConnect } from './ObsConnect';
 
 interface GuideModalProps {
   language: TranslationConfig;
-  latest: SubtitlePayload | null;
   overlay: OverlayStatus;
   activePort: number;
   uiLang: UILang;
@@ -47,9 +47,10 @@ export const GuideModal: React.FC<GuideModalProps> = (p) => {
   const g = l.guide;
   const [step, setStep] = useState(1);
   const local = useLocalTranslator();
+  const latest = useCaptions((c) => c.latest);
   const heard = useRef<string | null>(null);
-  if (step === 2 && p.isRecording && p.latest?.rawText) heard.current = p.latest.id;
-  const line = heard.current && p.latest?.id === heard.current ? p.latest : null;
+  if (step === 2 && p.isRecording && latest?.rawText) heard.current = latest.id;
+  const line = heard.current && latest?.id === heard.current ? latest : null;
 
   // The first sight of the subtitles in OBS comes with a line to look at.
   const live = p.overlay.obs > 0;

@@ -114,4 +114,45 @@ describe('the translator built into the browser', () => {
     await t.use('ja', ['th']);
     expect(t.getStatus()).toEqual({ state: 'unsupported' });
   });
+
+  it('with a key in use starts nothing, but can stand in at once', async () => {
+    chrome.made = new Set(['ja>th', 'ja>en']);
+    let started = 0, closed = 0;
+    const create = chrome.create;
+    chrome.create = async (o: any) => { started++; return { ...((await create(o)) as object), destroy: () => { closed++; } }; };
+    const t = new LocalTranslator();
+    await t.use('ja', ['th', 'en'], true);
+    expect([started, t.usable, t.getStatus()]).toEqual([0, true, { state: 'ready' }]);
+    expect(await t.translate('ja', 'en', 'x')).toBe('ja>en:x');
+    expect(started).toBe(1);
+    // Back to the free one: both are started. To a key again: both are closed.
+    await t.use('ja', ['th', 'en']);
+    expect(started).toBe(2);
+    await t.use('ja', ['th', 'en'], true);
+    expect(closed).toBe(2);
+  });
+
+  it('tries a line again when the translator breaks, and gives up after a few times', async () => {
+    chrome.made = new Set(['ja>en']);
+    let broken = 3;
+    chrome.create = async () => ({ translate: async (text: string) => { if (broken-- > 0) throw new Error('UnknownError'); return `ok:${text}`; } });
+    const t = new LocalTranslator();
+    await t.use('ja', ['en']);
+    expect(await t.translate('ja', 'en', 'x')).toBe('ok:x');
+    broken = 9;
+    await expect(t.translate('ja', 'en', 'y')).rejects.toThrow('UnknownError');
+    expect(broken).toBe(5);
+  });
+
+  it('closes what no chosen language needs any more', async () => {
+    chrome.made = new Set(['ja>th', 'ja>en']);
+    const closed: string[] = [];
+    const create = chrome.create;
+    chrome.create = async (o: any) => ({ ...((await create(o)) as object), destroy: () => { closed.push(o.targetLanguage); } });
+    const t = new LocalTranslator();
+    await t.use('ja', ['th', 'en']);
+    await t.use('ja', ['en']);
+    expect(closed).toEqual(['th']);
+    expect(await t.translate('ja', 'en', 'x')).toBe('ja>en:x');
+  });
 });
