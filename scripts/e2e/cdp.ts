@@ -90,7 +90,7 @@ export async function launchBrowser(
   opts: { args?: string[]; headless?: boolean; profileDir?: string; port?: number } = {},
 ): Promise<Browser> {
   const profile = opts.profileDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'vss-e2e-'));
-  const port = opts.port ?? 9300 + Math.floor(Math.random() * 600);
+  const port = opts.port ?? (Number(process.env.E2E_PORT) || 9300 + Math.floor(Math.random() * 600));
   const args = [
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`,
