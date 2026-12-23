@@ -97,14 +97,15 @@ async function take(page: Page, scene: Scene, lang: UILang) {
     if (!r || !r[2]) throw new Error(`${scene.id}: nothing at ${at}`);
     return r;
   };
-  // A panel longer than the window is brought to the top first.
-  if (scene.alone && scene.alone !== 'dialog' && scene.alone !== 'header') await page.eval(`(${scene.keep}).scrollIntoView({ block: 'center' })`);
+  await page.eval(scene.alone === 'phrases' || scene.alone === 'history' ? `(${scene.keep}).scrollIntoView({ block: 'center' })` : 'scrollTo(0, 0)');
   const marks = [];
   for (const m of scene.marks(lang)) marks.push({ ...m, box: typeof m.at === 'string' ? await box(m.at) : m.at });
   const [x, y, w, h] = scene.id === 'main' ? [0, 0, scene.size[0], scene.size[1]] : await box(scene.keep);
   await page.eval(`(${draw})(${JSON.stringify(marks)})`);
   const { left = 0, right = 0, top = 0, bottom = 0 } = scene.room;
-  const clip = { x: Math.max(0, x - left), y: Math.max(0, y - top), width: w + left + right, height: h + top + bottom };
+  // The picture is cut from the page, not from what the window shows of it.
+  const [sx, sy] = await page.eval<number[]>('[scrollX, scrollY]');
+  const clip = { x: Math.max(0, x - left) + sx, y: Math.max(0, y - top) + sy, width: w + left + right, height: h + top + bottom };
   await save(page, clip, path.join(pictures, scene.of === 'both' ? edition : 'shared', lang, `${scene.id}.webp`));
   await page.eval(`(document.getElementById('manual-marks')?.remove(), document.getElementById('manual-style')?.remove())`);
 }
@@ -151,10 +152,10 @@ async function studio() {
     if (await page.eval(`document.querySelector('main').innerText.includes(${JSON.stringify(UI_TRANSLATIONS[lang].stopMicBtn)})`)) await click(page, UI_TRANSLATIONS[lang].stopMicBtn, 'main');
     await page.waitFor(`document.querySelector('header').innerText.includes(${JSON.stringify(LAYOUT_TEXT[lang].status.micOff)})`);
   };
-  const say = async (lang: UILang, from = 0) => {
+  const say = async (lang: UILang, from: number, to: number) => {
     const ws = new WebSocket(`${app.base.replace('http', 'ws')}/ws?role=studio`);
     await new Promise((ok) => { ws.onopen = ok; });
-    for (const line of LINES.slice(from)) {
+    for (const line of LINES.slice(from, to)) {
       ws.send(JSON.stringify({ type: 'transcript_chunk', text: line[lang], isFinal: true, translations: Object.fromEntries(others(lang).slice(0, edition === 'free' ? 1 : 2).map((l) => [l, line[l]])) }));
       await Bun.sleep(150);
     }
@@ -190,7 +191,7 @@ async function studio() {
       await shoot('start-mic', lang);
       await click(page, l.guide.micStart, '[role=dialog]');
       await page.waitFor(`document.body.innerText.includes(${JSON.stringify(s.localReady)})`, 90_000);
-      const ws = await say(lang, 0);
+      const ws = await say(lang, 0, 2);
       await page.waitFor(`document.querySelector('[role=dialog] .box[aria-live] p[lang]')`);
       await shoot('start-heard', lang);
       await click(page, l.next, '[role=dialog]');
@@ -203,7 +204,7 @@ async function studio() {
       const overlay = new WebSocket(`${app.base.replace('http', 'ws')}/ws?role=overlay`);
       await new Promise((ok) => { overlay.onopen = ok; });
       overlay.send(JSON.stringify({ type: 'hello', obs: true }));
-      (await say(lang, 2)).close();
+      (await say(lang, 2, 3)).close();
       await page.waitFor(`document.querySelector('header').innerText.includes(${JSON.stringify(l.status.obsOn)})`);
       await Bun.sleep(700);
       await shoot('main', lang);
@@ -316,7 +317,11 @@ async function allow(canvas: Page, lang: UILang, file: (id: string) => string) {
     const b = await screen('chrome', [`shot:${file('start-allow')}`, 'list:', 'find:window=^VTuber Subtitle Studio||Window', 'find:allow=(while visiting|ขณะเข้าชม|ขณะที่|アクセス時|訪問)||Button']);
     // Only the part with the question.
     const w = inside(b.window);
-    await takeOver(canvas, file('start-allow'), [w[0], w[1], Math.min(w[2], 640), Math.min(w[3], 420)], [{ at: b.allow, from: 'right', arrow: 60 }], WIDE, { id: 'start-allow', lang });
+    await takeOver(canvas, file('start-allow'), [w[0], w[1], Math.min(w[2], 640), Math.min(w[3], 420)], [
+      { at: b.allow, from: 'right', arrow: 60 },
+      // Chrome lists the mics in this box. A test machine has none.
+      { at: [b.allow[0], b.allow[1] - 110, b.allow[2], 94], from: 'right', arrow: 60 },
+    ], WIDE, { id: 'start-allow', lang });
   } finally {
     await own.close();
     await app.stop();
@@ -350,7 +355,7 @@ async function obs(canvas: Page, lang: UILang, file: (id: string) => string) {
     const all = inside(done.window);
     // OBS does not say where its picture is, but its window is the same size every time.
     const subtitle = [all[0] + 457, all[1] + 299, 370, 66];
-    await takeOver(canvas, file('obs-done'), [all[0], all[1], all[2], 456], [{ at: done.source, from: 'top', arrow: 40, along: 0.75 }, { at: subtitle, from: 'top', arrow: 50 }], {}, { id: 'obs-done', lang });
+    await takeOver(canvas, file('obs-done'), [all[0], all[1], all[2] - 6, 456], [{ at: done.source, from: 'top', arrow: 40, along: 0.75 }, { at: subtitle, from: 'top', arrow: 50 }], { left: 14, right: 14, top: 14, bottom: 14 }, { id: 'obs-done', lang });
     ws.close();
   } finally {
     await studio.stop();
@@ -377,28 +382,32 @@ async function warning(canvas: Page) {
     Set-Content '${setup}' -Stream Zone.Identifier -Value "[ZoneTransfer]\`r\`nZoneId=3"
     (New-Object -ComObject Shell.Application).MinimizeAll()
     explorer.exe '${setup}'; Start-Sleep 10`);
-  /** [x, y, width, height] of all pixels for which `is` holds, inside a box. */
-  const area = (file: string, is: string, within?: number[]) => canvas.eval<number[]>(`(async () => {
+  /**
+   * The first block in which rows and columns hold at least so many pixels of a colour, as [x, y, width, height].
+   * Counting them tells a window or a button from the odd pixel of the same colour in the wallpaper.
+   */
+  const block = (file: string, is: string, perColumn: number, perRow: number, within?: number[]) => canvas.eval<number[]>(`(async () => {
     const img = new Image(); img.src = 'data:image/png;base64,${fs.readFileSync(file).toString('base64')}'; await img.decode();
     const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-    const [X, Y, W, H] = ${JSON.stringify(within ?? null)} ?? [0, 0, img.width, img.height].map(Math.round);
+    const [X, Y, W, H] = ${JSON.stringify(within ?? null)} ?? [0, 0, img.width, img.height];
     const d = g.getImageData(X, Y, W, H).data; const is = (r, g, b) => ${is};
-    let [l, t, r, b] = [1e9, 1e9, -1, -1];
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (is(d[i], d[i + 1], d[i + 2])) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); } }
-    return [X + l, Y + t, r - l + 1, b - t + 1];
+    const count = (n, m, at) => Array.from({ length: n }, (_, i) => { let k = 0; for (let j = 0; j < m; j++) { const p = at(i, j) * 4; if (is(d[p], d[p + 1], d[p + 2])) k++; } return k; });
+    const run = (counts, least) => { const from = counts.findIndex((k) => k >= least); let to = from; while (to < counts.length && counts[to] >= least) to++; return [from, to - from]; };
+    const [x, w] = run(count(W, H, (i, j) => j * W + i), ${perColumn});
+    const [y, h] = run(count(H, W, (i, j) => i * W + j), ${perRow});
+    return [X + x, Y + y, w, h];
   })()`);
   const BLUE = 'r === 0 && g === 103 && b === 192';
   const WHITE = 'r > 250 && g > 250 && b > 250';
   await screen('explorer', ['point:5,5', 'wait:300', `shot:${one}`]);
-  const box = await area(one, BLUE);
-  if (box[2] < 300 || box[2] > 900) throw new Error(`no warning on the screen: ${box}`);
-  // The underlined words are the lowest thing above the empty middle.
-  const more = await area(one, WHITE, [box[0] + 10, box[1] + 118, Math.round(box[2] / 2), 26]);
+  const box = await block(one, BLUE, 250, 250);
+  if (box[2] < 450 || box[2] > 700) throw new Error(`no warning on the screen: ${box}`);
+  // The underlined words stand at the same place in every such window.
+  const more = [box[0] + 19, box[1] + 119, 68, 20];
   await screen('explorer', [`point:${Math.round(more[0] + more[2] / 2)},${Math.round(more[1] + more[3] / 2)}`, 'wait:200', 'click:', 'wait:1500', 'point:5,5', 'wait:300', `shot:${two}`]);
-  const buttons = await area(two, WHITE, [box[0] + 10, box[1] + box[3] - 60, box[2] - 20, 50]);
-  // Two buttons of the same width with a gap: the first is the one to press.
-  const anyway = [buttons[0], buttons[1], Math.round((buttons[2] - 8) / 2), buttons[3]];
+  // Of the two white buttons at the bottom, the first is the one to press.
+  const anyway = await block(two, WHITE, 18, 60, [box[0] + 10, box[1] + box[3] - 66, box[2] - 20, 56]);
   for (const lang of langs) {
     await takeOver(canvas, one, box, [{ at: more, from: 'right', arrow: 60 }], WIDE, { id: 'install-warning', lang });
     await takeOver(canvas, two, box, [{ at: anyway, from: 'top', arrow: 50 }], WIDE, { id: 'install-run', lang });
@@ -428,7 +437,7 @@ async function pdf() {
       if ('problem' in b) return `<div class="fix"><h3>${text(b.problem)}</h3><p>${text(b.fix)}</p></div>`;
       const src = picture(b.pic);
       if (!src) throw new Error(`no picture ${lang}/${b.pic}`);
-      return `<figure class="${b.pic}"><img src="${asset(src)}" alt="${text(b.alt)}"><ol>${b.points.map((x) => `<li>${text(x)}</li>`).join('')}</ol></figure>`;
+      return `<figure class="${b.pic}"><img src="data:image/webp;base64,${fs.readFileSync(path.join(repo, src)).toString('base64')}" alt="${text(b.alt)}"><ol>${b.points.map((x) => `<li>${text(x)}</li>`).join('')}</ol></figure>`;
     }).join('')}</section>`).join('');
     const html = `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>VTuber Subtitle Studio: ${title}</title><style>
       @font-face { font-family: Kanit; src: url('${asset('src-ui/assets/fonts/Kanit-Regular.woff2')}'); font-weight: 400 }
@@ -450,6 +459,8 @@ async function pdf() {
     try {
       const page = await browser.newPage(pathToFileURL(source).href);
       await page.eval('document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode())))');
+      // A PDF keeps a JPEG as it is, but would unpack WebP to several times the size.
+      await page.eval(`Promise.all([...document.querySelectorAll('figure img')].map((i) => { const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); i.style.width = i.getBoundingClientRect().width + 'px'; i.src = c.toDataURL('image/jpeg', 0.86); return i.decode(); }))`);
       const { data } = await page.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, generateDocumentOutline: true, generateTaggedPDF: true, displayHeaderFooter: true, headerTemplate: '<span></span>', footerTemplate: '<div style="width:100%;text-align:center;font:9px sans-serif;color:#5D5658"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' });
       fs.writeFileSync(path.join(arg.out!, file), Buffer.from(data, 'base64'));
       console.log(`      ${file}  ${Math.round(fs.statSync(path.join(arg.out!, file)).size / 1024)} KB`);
