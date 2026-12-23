@@ -42,8 +42,9 @@ const target = 'bun-windows-x64-baseline';
 const buildServer = (...more: string[]) => $`bun build src-server/server.ts --compile --minify --target=${target} --outfile=${path.join(files, 'vtuber-subtitle-server.exe')} ${more}`.quiet();
 // The file is Bun with the server inside, so without this step Windows shows it as "Bun" by "Oven".
 // Bun can only set these details when it builds on Windows; this way works everywhere.
-const plainBun = path.join((await $`bun pm cache`.text()).trim(), `${target}-v${Bun.version}`);
+let plainBun = path.join((await $`bun pm cache`.text()).trim(), `${target}-v${Bun.version}`);
 if (!fs.existsSync(plainBun)) await buildServer(); // downloads it
+if (!fs.existsSync(plainBun) && process.platform === 'win32') plainBun = process.execPath; // Bun builds with itself there
 const namedBun = path.join(root, 'dist', `${target}.exe`);
 nameServer(plainBun, namedBun);
 await buildServer(`--compile-executable-path=${namedBun}`);
