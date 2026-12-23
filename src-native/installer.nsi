@@ -82,6 +82,13 @@ LangString removeData ${LANG_THAI} "ลบการตั้งค่า API key
 LangString removeData ${LANG_JAPANESE} "設定、保存した API キー、過去の翻訳も削除しますか？"
 
 Function .onInit
+  ; /LANG=1054 (Thai), 1041 (Japanese) or 1033 (English) picks the language, for a Windows in another one.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/LANG=" $1
+  ${IfNot} ${Errors}
+    StrCpy $LANGUAGE $1
+  ${EndIf}
   ${IfNot} ${AtLeastWin10}
   ${OrIfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "$(needsWindows)" /SD IDOK

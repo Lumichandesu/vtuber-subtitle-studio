@@ -160,7 +160,23 @@ await step('nothing of it stays behind when it is killed', async () => {
   await until('server', answers, 60_000);
   await ps(`Stop-Process -Name VTuber-Subtitle-Studio -Force`);
   await until('processes gone', allGone, 12_000);
-  await connectBrowser(debugPort).then((b) => b.close(), () => {});
+});
+await step('started again, it takes the window that was left, and closing that ends the program', async () => {
+  await until('window', async () => (await (await connectBrowser(debugPort)).pages()).length > 0);
+  open();
+  await until('server', answers, 60_000);
+  await Bun.sleep(2000);
+  const browser = await connectBrowser(debugPort);
+  check((await browser.pages()).length === 1, 'a second window opened');
+  await browser.close();
+  await until('processes gone', allGone, 15_000);
+});
+await step('closed while the browser is still starting, it leaves no window behind', async () => {
+  open();
+  await until('server', answers, 60_000);
+  check((await run(exe, '--quit')) === 0, 'it did not close');
+  await Bun.sleep(1500);
+  check(!fs.existsSync(path.join(data, 'chrome', 'lockfile')), 'the window is still open');
 });
 await step('uninstalls and keeps the settings unless asked', async () => {
   // The uninstaller copies itself away and returns at once; _?= makes it stay and be waited for.

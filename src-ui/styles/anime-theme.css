@@ -110,6 +110,31 @@ body {
     color: var(--muted);
     line-height: 1.45;
   }
+  /* The numbers of the manual, the same as in its pictures (scripts/e2e/manual.ts). */
+  .manual-mark {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-top: 1px;
+    border-radius: 9999px;
+    background: #D6336C;
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 24px;
+    text-align: center;
+  }
+  .manual-zoom {
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-out;
+  }
+  .manual-zoom img { max-width: 96vw; max-height: 94vh; border-radius: 12px; }
+  .manual-zoom::backdrop { background: rgba(35, 31, 32, 0.75); }
+
   .step-badge {
     flex: none;
     display: inline-flex;

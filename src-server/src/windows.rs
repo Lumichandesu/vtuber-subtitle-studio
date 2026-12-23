@@ -6,9 +6,9 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicIsize, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
@@ -45,8 +45,10 @@ static PROGRAM: OnceLock<Program> = OnceLock::new();
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// What Windows sends when the taskbar was started anew and has forgotten the icon.
 static TASKBAR_IS_NEW: AtomicU32 = AtomicU32::new(0);
-/// Counts the browser windows opened, so only the last one's end closes the program.
-static OPENED: AtomicU64 = AtomicU64::new(0);
+/// Whether something waits for the studio's browser to end, and closes the program then.
+static WATCHED: AtomicBool = AtomicBool::new(false);
+/// How often a press on the icon has waited for a browser that is still on its way.
+static WAITED: AtomicU32 = AtomicU32::new(0);
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -345,8 +347,9 @@ fn find_browser(exe: &str, usual: &str) -> Option<PathBuf> {
 
 fn open_window() {
     // Never a second one: two studios would both listen to the mic.
-    if let Some((window, _)) = studio_window() {
+    if let Some((window, id)) = studio_window() {
         log("[Window] Brought to the front.");
+        WAITED.store(0, Ordering::Relaxed);
         // SAFETY: a window that has gone since makes these fail, no more.
         unsafe {
             if IsIconic(window) != 0 {
@@ -354,8 +357,19 @@ fn open_window() {
             }
             SetForegroundWindow(window);
         }
+        // Left behind by a copy of the program that was killed: from now on it belongs to this one.
+        watch(None, id);
         return;
     }
+    // The browser is still starting and has no window to show yet.
+    if WATCHED.load(Ordering::Relaxed) && WAITED.fetch_add(1, Ordering::Relaxed) < 20 {
+        spawn("again", || {
+            std::thread::sleep(Duration::from_millis(250));
+            post(OPEN);
+        });
+        return;
+    }
+    WAITED.store(0, Ordering::Relaxed);
     // Chrome first: the free translator that needs no key is part of it, and only of some Edge installs.
     let chrome = find_browser("chrome.exe", "Google\\Chrome\\Application\\chrome.exe").map(|p| (p, "chrome"));
     let Some((browser, profile)) = chrome.or_else(|| find_browser("msedge.exe", "Microsoft\\Edge\\Application\\msedge.exe").map(|p| (p, "edge"))) else {
@@ -382,7 +396,10 @@ fn open_window() {
         start.raw_arg(more);
     }
     match start.spawn().inspect(|_| log("[Window] Opened.")) {
-        Ok(browser) => watch(browser, profile.join("lockfile")),
+        Ok(browser) => {
+            let id = browser.id();
+            watch(Some(browser), id);
+        }
         Err(err) => tell(&format!("{}\n\n{err}", say("เปิดหน้าต่างไม่ได้", "ウィンドウを開けませんでした。", "The window could not open."))),
     }
 }
@@ -423,37 +440,58 @@ fn window_place() -> (i32, i32, i32, i32) {
     (left + (w - width) / 2, top + (h - height) / 2, width, height)
 }
 
-/// Closing the window ends the program. The browser keeps "lockfile" in its profile for as long as it
-/// runs; that is a surer sign than the process started here, which may hand over to another one.
-fn watch(mut browser: Child, lock_file: PathBuf) {
-    let turn = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
+/// Whether the studio's browser runs. It keeps "lockfile" in its profile for as long as it does, which is
+/// a surer sign than the process started here: that one may hand over to another.
+fn browser_runs() -> bool {
+    PROGRAM.get().is_some_and(|p| ["chrome", "edge"].iter().any(|profile| p.data.join(profile).join("lockfile").exists()))
+}
+
+/// Closing the window ends the program. One watch is enough: all its windows are of one browser.
+fn watch(browser: Option<Child>, id: u32) {
+    if WATCHED.swap(true, Ordering::Relaxed) {
+        return;
+    }
     spawn("watch", move || {
-        let _ = browser.wait();
+        match browser {
+            Some(mut browser) => drop(browser.wait()),
+            // SAFETY: the handle is closed again; for a process that is gone there is none.
+            None => unsafe {
+                let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, id);
+                if !process.is_null() {
+                    WaitForSingleObject(process, INFINITE);
+                    CloseHandle(process);
+                }
+            },
+        }
         let mut gone = 0;
         while gone < 3 {
             std::thread::sleep(Duration::from_millis(400));
-            gone = if lock_file.exists() { 0 } else { gone + 1 };
+            gone = if browser_runs() { 0 } else { gone + 1 };
         }
-        if OPENED.load(Ordering::Relaxed) == turn {
-            log("[Window] Closed by the user.");
-            post(QUIT);
-        }
+        log("[Window] Closed.");
+        post(QUIT);
     });
 }
 
 fn close_window() {
-    for _ in 0..5 {
-        let Some((window, id)) = studio_window() else { return };
+    let end = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < end {
+        let Some((window, id)) = studio_window() else {
+            if !browser_runs() {
+                return;
+            }
+            // Asked to close while the browser is still starting: its window is on its way.
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
         // SAFETY: the handle is closed again; a window or process that is gone makes these fail.
-        let ended = unsafe {
+        unsafe {
             let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, id);
             PostMessageW(window, WM_CLOSE, 0, 0);
-            let ended = !process.is_null() && WaitForSingleObject(process, 3000) == WAIT_OBJECT_0;
-            CloseHandle(process);
-            ended
-        };
-        if ended {
-            return;
+            if !process.is_null() {
+                WaitForSingleObject(process, 3000);
+                CloseHandle(process);
+            }
         }
     }
 }

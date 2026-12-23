@@ -14,18 +14,18 @@ export class ObsUnderTest {
   private proc?: ReturnType<typeof Bun.spawn>;
   private readonly folder = path.join(process.env.APPDATA ?? '', 'obs-studio');
 
-  async start({ server }: { server: boolean }) {
+  async start({ server, visible = false, language }: { server: boolean; visible?: boolean; language?: string }) {
     const write = (rel: string, text: string) => {
       const file = path.join(this.folder, rel);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, text);
     };
     // Skips OBS's own first-run wizard.
-    const general = '[General]\nFirstRun=true\nLastVersion=553648128\n\n[BasicWindow]\nWarnedAboutClosing=true\n';
+    const general = `[General]\nFirstRun=true\nLastVersion=553648128\n${language ? `Language=${language}\n` : ''}\n[BasicWindow]\nWarnedAboutClosing=true\n`;
     write('global.ini', general);
     write('user.ini', general);
     write('plugin_config/obs-websocket/config.json', JSON.stringify({ alerts_enabled: false, auth_required: true, first_load: false, server_enabled: server, server_password: PASSWORD, server_port: 4455 }));
-    this.proc = Bun.spawn([EXE, '--disable-updater', '--disable-missing-files-check', '--disable-shutdown-check', '--multi', '--minimize-to-tray'], { cwd: path.dirname(EXE), stdout: 'ignore', stderr: 'ignore' });
+    this.proc = Bun.spawn([EXE, '--disable-updater', '--disable-missing-files-check', '--disable-shutdown-check', '--multi', ...(visible ? [] : ['--minimize-to-tray'])], { cwd: path.dirname(EXE), stdout: 'ignore', stderr: 'ignore' });
     if (server) await this.request('GetVersion', {}, 60_000);
     else await Bun.sleep(6000);
   }
