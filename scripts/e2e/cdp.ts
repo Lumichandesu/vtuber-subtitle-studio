@@ -102,6 +102,7 @@ export async function launchBrowser(
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`,
     '--no-first-run',
+    ...(process.env.E2E_FLAGS?.split(' ') ?? []),
     '--no-default-browser-check',
     ...(opts.headless ? ['--headless=new'] : []),
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
