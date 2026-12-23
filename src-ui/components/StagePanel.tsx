@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CircleAlert, EyeOff, Mic, MicOff, Send, Timer } from 'lucide-react';
-import type { SubtitlePayload, TranslationConfig } from '../../src-server/types/schema';
-import type { Latency } from '../hooks/useServerSync';
+import type { TranslationConfig } from '../types';
+import { useCaptions } from '../hooks/captionStore';
 import type { SpeechProblem } from '../hooks/useSpeech';
 import type { LevelStore } from '../hooks/levelStore';
 import type { UILang } from '../i18n/translations';
@@ -13,8 +13,6 @@ import { StreamPreview, type BgMode } from './StreamPreview';
 
 interface StagePanelProps {
   language: TranslationConfig;
-  latest: SubtitlePayload | null;
-  latency: Latency;
   isRecording: boolean;
   problem: SpeechProblem | null;
   levelStore: LevelStore;
@@ -26,12 +24,40 @@ interface StagePanelProps {
   onSend: (text: string) => void;
 }
 
+/** The finished line for screen readers. */
+const ReadAloud: React.FC = () => {
+  const latest = useCaptions((c) => c.latest);
+  return <p className="sr-only" aria-live="polite">{latest?.isFinal ? [latest.rawText, ...Object.values(latest.translations)].join('. ') : ''}</p>;
+};
+
+/** How long the newest line took to reach the overlay. */
+const Speed: React.FC<{ uiLang: UILang }> = ({ uiLang }) => {
+  const l = LAYOUT_TEXT[uiLang];
+  const latency = useCaptions((c) => c.latency);
+  return (
+    <div className="flex items-center gap-1.5 text-xs text-muted tabular-nums" title={l.latencyHint}>
+      <Timer className="w-4 h-4" aria-hidden="true" />
+      {latency.spoken === undefined && latency.translated === undefined ? (
+        <span>{l.notMeasured}</span>
+      ) : (
+        <span>
+          {l.afterHearing}{' '}
+          {latency.spoken !== undefined && <>{l.spokenIn} <b className="text-ink font-semibold">{latency.spoken} ms</b></>}
+          {latency.spoken !== undefined && latency.translated !== undefined && <span aria-hidden="true"> · </span>}
+          {latency.translated !== undefined && <>{l.translatedIn} <b className="text-ink font-semibold">{latency.translated} ms</b></>}
+        </span>
+      )}
+    </div>
+  );
+};
+
 /** The middle of the studio: what viewers see, and the one button that starts it. */
-export const StagePanel: React.FC<StagePanelProps> = ({ language, latest, latency, isRecording, problem, levelStore, vadThreshold, uiLang, onStart, onStop, onHide, onSend }) => {
+export const StagePanel: React.FC<StagePanelProps> = ({ language, isRecording, problem, levelStore, vadThreshold, uiLang, onStart, onStop, onHide, onSend }) => {
   const t = UI_TRANSLATIONS[uiLang];
   const l = LAYOUT_TEXT[uiLang];
   const [background, setBackground] = useState<BgMode>('game');
   const [typed, setTyped] = useState('');
+  const empty = useCaptions((c) => c.latest === null);
 
   const backgrounds: { id: BgMode; label: string }[] = [
     { id: 'game', label: t.bgStreamer },
@@ -53,14 +79,14 @@ export const StagePanel: React.FC<StagePanelProps> = ({ language, latest, latenc
               <button key={b.id} type="button" onClick={() => setBackground(b.id)} aria-pressed={background === b.id} className="seg-btn">{b.label}</button>
             ))}
           </div>
-          <button type="button" onClick={onHide} disabled={!latest} className="btn btn-secondary btn-icon" title={l.hideNow} aria-label={l.hideNow}>
+          <button type="button" onClick={onHide} disabled={empty} className="btn btn-secondary btn-icon" title={l.hideNow} aria-label={l.hideNow}>
             <EyeOff className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
       <StreamPreview background={background} source={language.sourceLang} targets={language.targetLangs} title={l.stageDesc} />
-      <p className="sr-only" aria-live="polite">{latest?.isFinal ? [latest.rawText, ...Object.values(latest.translations)].join('. ') : ''}</p>
+      <ReadAloud />
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={isRecording ? onStop : onStart} className={`btn btn-lg ${isRecording ? 'btn-stop' : 'btn-primary'}`}>
@@ -68,19 +94,7 @@ export const StagePanel: React.FC<StagePanelProps> = ({ language, latest, latenc
           <span>{isRecording ? t.stopMicBtn : t.testMicBtn}</span>
         </button>
         <LevelMeter store={levelStore} vadThreshold={vadThreshold} t={t} />
-        <div className="flex items-center gap-1.5 text-xs text-muted tabular-nums" title={l.latencyHint}>
-          <Timer className="w-4 h-4" aria-hidden="true" />
-          {latency.spoken === undefined && latency.translated === undefined ? (
-            <span>{l.notMeasured}</span>
-          ) : (
-            <span>
-              {l.afterHearing}{' '}
-              {latency.spoken !== undefined && <>{l.spokenIn} <b className="text-ink font-semibold">{latency.spoken} ms</b></>}
-              {latency.spoken !== undefined && latency.translated !== undefined && <span aria-hidden="true"> · </span>}
-              {latency.translated !== undefined && <>{l.translatedIn} <b className="text-ink font-semibold">{latency.translated} ms</b></>}
-            </span>
-          )}
-        </div>
+        <Speed uiLang={uiLang} />
       </div>
 
       {problem && (

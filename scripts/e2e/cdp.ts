@@ -65,12 +65,25 @@ async function connect(wsUrl: string) {
       for (const fn of listeners.get(msg.method) ?? []) fn(msg.params);
     }
   };
+  let broken: Error | null = null;
   return {
     ws,
+    fail: (err: Error) => {
+      broken = err;
+      for (const w of waiting.values()) w.reject(err);
+      waiting.clear();
+    },
     send: (method: string, params: Record<string, unknown> = {}) =>
       new Promise<any>((resolve, reject) => {
+        if (broken) return reject(broken);
         const id = nextId++;
-        waiting.set(id, { resolve, reject });
+        // A page that is stuck answers nothing at all; say which question it was.
+        const giveUp = setTimeout(() => {
+          waiting.delete(id);
+          reject(new Error(`the browser did not answer within 60 s: ${method} ${JSON.stringify(params).slice(0, 300)}`));
+        }, 60_000);
+        const done = <T>(fn: (v: T) => void) => (v: T) => { clearTimeout(giveUp); fn(v); };
+        waiting.set(id, { resolve: done(resolve), reject: done(reject) });
         ws.send(JSON.stringify({ id, method, params }));
       }),
     on: (method: string, fn: (p: any) => void) => {
@@ -123,6 +136,9 @@ export async function connectBrowser(port: number, proc?: ReturnType<typeof Bun.
     const target = (await list()).find((t) => t.id === targetId);
     if (!target) throw new Error(`no page ${targetId}`);
     const c = await connect(target.webSocketDebuggerUrl);
+    // A crashed page answers nothing any more, so everything that waits for it is told at once.
+    c.on('Inspector.targetCrashed', () => c.fail(new Error('the page crashed')));
+    await c.send('Inspector.enable');
     await c.send('Page.enable');
     await c.send('Runtime.enable');
     const page: Page = {
@@ -142,14 +158,17 @@ export async function connectBrowser(port: number, proc?: ReturnType<typeof Bun.
         return r.result.value;
       },
       async goto(url) {
-        const loaded = new Promise<void>((resolve) => c.on('Page.loadEventFired', () => resolve()));
-        await c.send('Page.navigate', { url });
-        await loaded;
+        const loaded = new Promise<void>((resolve, reject) => {
+          c.on('Page.loadEventFired', () => resolve());
+          c.on('Inspector.targetCrashed', () => reject(new Error(`the page crashed while ${url} was loading`)));
+        });
+        const [late] = await Promise.all([Promise.race([loaded.then(() => false), Bun.sleep(30_000).then(() => true)]), c.send('Page.navigate', { url })]);
+        if (late) throw new Error(`${url} was still loading after 30 s`);
       },
       async waitFor(expression, timeoutMs = 10_000) {
         const end = Date.now() + timeoutMs;
         while (Date.now() < end) {
-          if (await page.eval(`Boolean(${expression})`).catch(() => false)) return;
+          if (await page.eval(`Boolean(${expression})`).catch((err: Error) => { if (/page crashed/.test(err.message)) throw err; })) return;
           await Bun.sleep(25);
         }
         throw new Error(`timed out waiting for: ${expression}`);

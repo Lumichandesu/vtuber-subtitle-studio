@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, CircleAlert, Cloud, Download, ExternalLink, Eye, EyeOff, KeyRound, LoaderCircle, Monitor, Sparkles, Bot, Trash2 } from 'lucide-react';
-import type { TranslationConfig } from '../../src-server/types/schema';
-import type { EngineStatus } from '../../src-server/services/ai-translator';
-import type { KeyStatus } from '../../src-server/services/key-store';
-import type { EngineErrorCode, ProviderId } from '../../src-server/services/engines/types';
+import type { EngineErrorCode, EngineStatus, KeyStatus, ProviderId, TranslationConfig } from '../types';
 import type { UILang } from '../i18n/translations';
 import { STUDIO_TEXT } from '../i18n/studio';
 import type { AppEdition } from '../App';
@@ -219,6 +216,17 @@ const KeyForm: React.FC<KeyFormProps> = ({ provider, status, language, uiLang, o
         </div>
       ) : (
         <>
+          {/* In the order it is done: first get a key, then paste it. */}
+          <div className="space-y-1.5">
+            <p className="field-label">{t.keyGet}</p>
+            <ol className="list-decimal pl-5 text-sm text-muted space-y-0.5">
+              {text.steps.map((s) => <li key={s}>{s}</li>)}
+            </ol>
+            <a href={provider.url} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+              <span>{text.linkText}</span>
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+          </div>
           <form
             className="space-y-1.5"
             onSubmit={(e) => {
@@ -249,16 +257,6 @@ const KeyForm: React.FC<KeyFormProps> = ({ provider, status, language, uiLang, o
               </button>
             </div>
           </form>
-          <div className="space-y-1.5">
-            <p className="field-label">{t.keyGet}</p>
-            <ol className="list-decimal pl-5 text-sm text-muted space-y-0.5">
-              {text.steps.map((s) => <li key={s}>{s}</li>)}
-            </ol>
-            <a href={provider.url} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
-              <span>{text.linkText}</span>
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
-          </div>
         </>
       )}
 

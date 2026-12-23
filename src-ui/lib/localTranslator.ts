@@ -37,6 +37,19 @@ export function downloadOrder(pairs: Pair[]): Pair[] {
 
 /** A download that has not moved for this long is given up, so the button comes back. */
 const STUCK_MS = 90_000;
+/**
+ * True while the page is being left. Chrome 159 crashes, and the page that comes next with it, when a translator is
+ * asked for just before the page goes, as it can be when the window is loaded again right after a change of language.
+ */
+let leaving = false;
+globalThis.window?.addEventListener('beforeunload', () => {
+  leaving = true;
+  // A download looks like leaving at first, and then the page stays.
+  setTimeout(() => { leaving = false; }, 3000);
+});
+
+/** How long to wait before a line is tried again, each time. */
+const AGAIN_MS = [0, 250, 750];
 /** Set once the user asked for the translator, so a language picked later is fetched without asking again. */
 const ASKED_KEY = 'vtuber_translator_asked';
 
@@ -46,6 +59,8 @@ const ASKED_KEY = 'vtuber_translator_asked';
  */
 export class LocalTranslator {
   private made = new Map<string, BrowserTranslator>();
+  /** Downloaded, whether started or not. */
+  private there = new Set<string>();
   private making = new Map<string, { promise: Promise<BrowserTranslator>; part: number }>();
   private listeners = new Set<() => void>();
   private status: LocalStatus = { state: 'checking' };
@@ -62,7 +77,7 @@ export class LocalTranslator {
 
   /** At least one of the chosen languages can be translated now. */
   get usable(): boolean {
-    return this.pairs.some((p) => this.made.has(keyOf(p)));
+    return this.pairs.some((p) => this.there.has(keyOf(p)));
   }
 
   private set(status: LocalStatus) {
@@ -72,33 +87,46 @@ export class LocalTranslator {
   }
 
   private get missing(): Pair[] {
-    return this.pairs.filter((p) => !this.made.has(keyOf(p)));
+    return this.pairs.filter((p) => !this.there.has(keyOf(p)));
   }
 
   private refresh() {
     const left = this.missing.length;
     if (left === 0) return this.set({ state: 'ready' });
     if (this.missing.some((p) => this.making.has(keyOf(p)))) {
-      const done = this.pairs.reduce((sum, p) => sum + (this.made.has(keyOf(p)) ? 1 : this.making.get(keyOf(p))?.part ?? 0), 0);
+      const done = this.pairs.reduce((sum, p) => sum + (this.there.has(keyOf(p)) ? 1 : this.making.get(keyOf(p))?.part ?? 0), 0);
       return this.set({ state: 'downloading', percent: Math.min(99, Math.round((done / this.pairs.length) * 100)) });
     }
     this.set(this.failed ? { state: 'failed' } : { state: 'needs_download', left, of: this.pairs.length });
   }
 
-  /** Looks at what the chosen languages need. What is already downloaded is made ready at once. */
-  async use(source: string, targets: string[]): Promise<void> {
+  /**
+   * Looks at what the chosen languages need. What is already downloaded is started at once, or with
+   * `onlyIfNeeded` when the first line comes; what no chosen language needs any more is closed.
+   */
+  async use(source: string, targets: string[], onlyIfNeeded = false): Promise<void> {
     const no = ++this.checkNo;
     // "auto" is settled per line by the server, so every language it can turn out to be is made ready.
     const sources = source === 'auto' ? ['ja', 'th', 'en'] : [source];
     this.pairs = downloadOrder(sources.flatMap((s) => targets.filter((t) => t !== s).map((t): Pair => [s, t])));
     this.failed = false;
+    const wanted = new Set(onlyIfNeeded ? [] : this.pairs.map(keyOf));
+    for (const [key, translator] of this.made) {
+      if (wanted.has(key)) continue;
+      this.made.delete(key);
+      translator.destroy?.();
+    }
     const api = factory();
     if (!api) return this.set({ state: 'unsupported' });
-    if (this.missing.length === 0) return this.refresh();
-    this.set({ state: 'checking' });
-    const states = await Promise.all(this.missing.map(async (pair) => {
+    const idle = this.pairs.filter((p) => !this.there.has(keyOf(p)) || (!onlyIfNeeded && !this.made.has(keyOf(p))));
+    if (idle.length === 0) return this.refresh();
+    if (this.missing.length) this.set({ state: 'checking' });
+    const states = await Promise.all(idle.map(async (pair) => {
       const state = await api.availability({ sourceLanguage: pair[0], targetLanguage: pair[1] }).catch(() => 'downloadable' as const);
-      if (state === 'available') await this.make(pair).catch(() => {});
+      if (state === 'available') {
+        if (onlyIfNeeded) this.there.add(keyOf(pair));
+        else await this.make(pair).catch(() => {});
+      }
       return state;
     }));
     if (no !== this.checkNo) return;
@@ -144,6 +172,7 @@ export class LocalTranslator {
     if (ready) return Promise.resolve(ready);
     const running = this.making.get(key);
     if (running) return running.promise;
+    if (leaving) return Promise.reject(new Error('the page is being left'));
 
     const limit = new AbortController();
     let timer = setTimeout(() => limit.abort(), STUCK_MS);
@@ -162,6 +191,7 @@ export class LocalTranslator {
       })
       .then((translator) => {
         this.made.set(key, translator);
+        this.there.add(key);
         return translator;
       })
       .finally(() => {
@@ -178,14 +208,17 @@ export class LocalTranslator {
     const pair: Pair = [source, target];
     const key = keyOf(pair);
     if (this.making.has(key)) throw new Error('not ready');
-    const translator = await this.make(pair);
-    try {
-      return await translator.translate(text);
-    } catch (err) {
-      // The browser can close a translator, or hand one out a moment before its files are in place. A new one works.
-      console.warn(`[Translator] ${key}: ${err}. Trying once more.`);
-      if (this.made.get(key) === translator) this.made.delete(key);
-      return (await this.make(pair)).translate(text);
+    for (let turn = 0; ; turn++) {
+      const translator = await this.make(pair);
+      try {
+        return await translator.translate(text);
+      } catch (err) {
+        // The browser can close a translator, or hand one out a moment before its files are in place. A new one works.
+        if (this.made.get(key) === translator) this.made.delete(key);
+        if (turn === AGAIN_MS.length) throw err;
+        console.warn(`[Translator] ${key}: ${err}. Trying again.`);
+        await new Promise((resolve) => setTimeout(resolve, AGAIN_MS[turn]));
+      }
     }
   }
 }

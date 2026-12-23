@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleAlert, Copy, GripVertical, LoaderCircle, Send, Tv } from 'lucide-react';
-import type { OverlayStatus } from '../../src-server/types/schema';
-import type { ObsOutcome } from '../../src-server/services/obs';
+import type { ObsOutcome, OverlayStatus } from '../types';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import { LAYOUT_TEXT } from '../i18n/layout';

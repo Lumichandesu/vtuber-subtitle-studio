@@ -17,9 +17,8 @@
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src-ui/*"],
-      "@server/*": ["src-server/*"]
+      "@/*": ["src-ui/*"]
     }
   },
-  "include": ["src-ui", "src-server", "scripts"]
+  "include": ["src-ui", "scripts", "tests"]
 }

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { memo, useCallback, useState } from 'react';
 import { History, Download, Trash2, Copy, Check } from 'lucide-react';
-import type { SubtitlePayload } from '../../src-server/types/schema';
+import type { SubtitlePayload } from '../types';
+import { useCaptions } from '../hooks/captionStore';
 import type { UILang } from '../i18n/translations';
 import { UI_TRANSLATIONS } from '../i18n/translations';
 import { LAYOUT_TEXT } from '../i18n/layout';
@@ -8,7 +9,6 @@ import type { AppEdition } from '../App';
 import { ProChip } from './ui';
 
 interface SubtitleHistoryPanelProps {
-  history: SubtitlePayload[];
   uiLang: UILang;
   edition?: AppEdition;
   onClear: () => void;
@@ -16,8 +16,22 @@ interface SubtitleHistoryPanelProps {
   onExportVTT: () => void;
 }
 
+/** Drawn again only when its own line changes, not for every word of the one being spoken. */
+const Row = memo<{ sub: SubtitlePayload; copied: boolean; label: string; onCopy: (sub: SubtitlePayload) => void }>(({ sub, copied, label, onCopy }) => (
+  <div className="px-3 py-2 rounded-xl bg-sunken border border-line flex items-start justify-between gap-2">
+    <div className="min-w-0 flex-1">
+      <p className="text-sm font-medium text-ink truncate">{sub.rawText}</p>
+      <p className="text-xs text-muted truncate">
+        {Object.entries(sub.translations).map(([lang, tr]) => `${lang === 'ja' ? 'JP' : lang.toUpperCase()}: ${tr}`).join('  ·  ')}
+      </p>
+    </div>
+    <button type="button" onClick={() => onCopy(sub)} className="btn btn-ghost btn-sm btn-icon !min-w-[30px]" title={label} aria-label={label}>
+      {copied ? <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
+    </button>
+  </div>
+));
+
 export const SubtitleHistoryPanel: React.FC<SubtitleHistoryPanelProps> = ({
-  history,
   uiLang,
   edition = 'pro',
   onClear,
@@ -26,6 +40,7 @@ export const SubtitleHistoryPanel: React.FC<SubtitleHistoryPanelProps> = ({
 }) => {
   const t = UI_TRANSLATIONS[uiLang];
   const l = LAYOUT_TEXT[uiLang];
+  const history = useCaptions((c) => c.history);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
 
@@ -40,12 +55,12 @@ export const SubtitleHistoryPanel: React.FC<SubtitleHistoryPanelProps> = ({
     onClear();
   };
 
-  const handleCopyLine = (sub: SubtitlePayload) => {
+  const copyLine = useCallback((sub: SubtitlePayload) => {
     const text = `${sub.rawText}\n` + Object.entries(sub.translations || {}).map(([lang, tr]) => `[${lang}] ${tr}`).join('\n');
     navigator.clipboard.writeText(text);
     setCopiedId(sub.id);
     setTimeout(() => setCopiedId(null), 2000);
-  };
+  }, []);
 
   return (
     <section className="panel space-y-3" aria-labelledby="history-title">
@@ -79,26 +94,8 @@ export const SubtitleHistoryPanel: React.FC<SubtitleHistoryPanelProps> = ({
         {history.length === 0 ? (
           <p className="py-5 text-center text-sm text-muted rounded-xl border border-dashed border-line-strong">{t.noHistory}</p>
         ) : (
-          history.slice().reverse().map((sub) => (
-            <div key={sub.id} className="px-3 py-2 rounded-xl bg-sunken border border-line flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-ink truncate">{sub.rawText}</p>
-                {sub.translations && (
-                  <p className="text-xs text-muted truncate">
-                    {Object.entries(sub.translations).map(([lang, tr]) => `${lang === 'ja' ? 'JP' : lang.toUpperCase()}: ${tr}`).join('  ·  ')}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => handleCopyLine(sub)}
-                className="btn btn-ghost btn-sm btn-icon !min-w-[30px]"
-                title={t.copyLine}
-                aria-label={t.copyLine}
-              >
-                {copiedId === sub.id ? <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-              </button>
-            </div>
+          history.toReversed().map((sub) => (
+            <Row key={sub.id} sub={sub} copied={copiedId === sub.id} label={t.copyLine} onCopy={copyLine} />
           ))
         )}
       </div>

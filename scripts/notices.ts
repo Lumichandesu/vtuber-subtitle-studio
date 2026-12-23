@@ -11,7 +11,9 @@ const LINE = '='.repeat(79);
 
 interface Part { name: string; version: string; license: string; text: string }
 
-/** Every package that `dependencies` brings into the program, and what those need in turn. */
+const byName = (a: Part, b: Part) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version);
+
+/** Every package that `dependencies` brings into the studio page, and what those need in turn. */
 export function bundledPackages(): Part[] {
   const found = new Map<string, Part>();
   const add = (name: string, from: string, withNeeds = true) => {
@@ -29,30 +31,52 @@ export function bundledPackages(): Part[] {
   for (const name of Object.keys(own.dependencies)) add(name, root);
   // Its base styles are part of the built stylesheet; the tool itself is not in the program.
   add('tailwindcss', root, false);
-  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...found.values()].sort(byName);
+}
+
+/** Every Rust crate that is compiled into the Windows program. Tools that only help to build it are left out. */
+export function bundledCrates(): Part[] {
+  const run = Bun.spawnSync(['cargo', 'metadata', '--format-version', '1', '--locked', '--filter-platform', 'x86_64-pc-windows-gnu', '--manifest-path', path.join(root, 'src-server', 'Cargo.toml')], { stderr: 'inherit' });
+  if (!run.success) throw new Error('cargo metadata failed');
+  const meta = JSON.parse(run.stdout.toString());
+  const packages = new Map<string, any>(meta.packages.map((p: any) => [p.id, p]));
+  const nodes = new Map<string, any>(meta.resolve.nodes.map((n: any) => [n.id, n]));
+  const found = new Map<string, Part>();
+  const visit = (id: string) => {
+    if (found.has(id)) return;
+    const p = packages.get(id);
+    if (id !== meta.resolve.root) {
+      const dir = path.dirname(p.manifest_path);
+      const files = fs.readdirSync(dir).filter((f) => /^(licen[cs]e|copying)/i.test(f));
+      // Where there is a choice, MIT.
+      const file = files.find((f) => /mit/i.test(f)) ?? files[0];
+      if (!file) throw new Error(`${p.name} ${p.version} has no licence file. Look its licence up before shipping it.`);
+      found.set(id, { name: p.name, version: p.version, license: p.license, text: fs.readFileSync(path.join(dir, file), 'utf-8').trim() });
+    }
+    for (const d of nodes.get(id).deps) if (d.dep_kinds.some((k: any) => k.kind === null)) visit(d.pkg);
+  };
+  visit(meta.resolve.root);
+  return [...found.values()].sort(byName);
 }
 
 export function thirdPartyNotices(): string {
   const read = (file: string) => fs.readFileSync(file, 'utf-8').trim();
-  const packages = bundledPackages();
+  const title = (p: Part) => `${p.name} ${p.version} (${p.license})`;
   const parts: [string, string][] = [
-    ...packages.map((p): [string, string] => [`${p.name} ${p.version} (${p.license})`, p.text]),
+    ...bundledPackages().map((p): [string, string] => [title(p), p.text]),
     ['Kanit font (SIL Open Font License 1.1)', read(path.join(root, 'public', 'licenses', 'Kanit-OFL.txt'))],
-    [`Bun ${Bun.version}, the runtime inside vtuber-subtitle-server.exe (MIT, with the parts named below)`, read(path.join(texts, 'BUN.md'))],
-    ['GNU Library General Public License 2, for JavaScriptCore and WebKit in Bun', read(path.join(texts, 'LGPL-2.txt'))],
-    ['GNU Lesser General Public License 2.1, for TinyCC in Bun', read(path.join(texts, 'LGPL-2.1.txt'))],
-    ['Apache License 2.0, for the parts of Bun under it', read(path.join(texts, 'APACHE-2.0.txt'))],
+    ...bundledCrates().map((p): [string, string] => [title(p), p.text]),
+    ['SQLite (public domain)', 'The author disclaims copyright to this source code. https://www.sqlite.org/copyright.html'],
+    ['Rust standard library (MIT)', read(path.join(texts, 'RUST.txt'))],
+    ['mingw-w64 runtime (public domain and ZPL 2.1)', read(path.join(texts, 'MINGW-W64.txt'))],
   ];
   return [
     'VTuber Subtitle Studio contains the software and the font below. They belong to their authors and',
     'keep their own licences.',
     '',
-    'To put a changed Bun or JavaScriptCore into the program, build it from its source at',
-    'https://github.com/Lumichandesu/vtuber-subtitle-studio with your own Bun.',
+    ...parts.map(([name]) => `- ${name}`),
     '',
-    ...parts.map(([title]) => `- ${title}`),
-    '',
-    ...parts.flatMap(([title, text]) => [LINE, title, LINE, '', text, '']),
+    ...parts.flatMap(([name, text]) => [LINE, name, LINE, '', text, '']),
   ].join('\n').replace(/\r\n/g, '\n');
 }
 

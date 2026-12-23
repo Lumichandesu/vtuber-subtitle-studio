@@ -9,8 +9,9 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   resolve: {
     alias: {
+      // The pictures of the manual for the edition that is being built.
+      '@manual': path.resolve(__dirname, './src-ui/assets/manual', process.env.VITE_APP_EDITION === 'free' ? 'free' : 'pro'),
       '@': path.resolve(__dirname, './src-ui'),
-      '@server': path.resolve(__dirname, './src-server'),
     },
   },
   server: {

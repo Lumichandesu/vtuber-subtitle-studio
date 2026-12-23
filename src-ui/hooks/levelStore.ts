@@ -1,10 +1,9 @@
 /**
- * The microphone level, read every animation frame, kept outside React state.
+ * The microphone level, kept outside React state.
  *
- * Holding it in App state re-rendered the whole studio on every frame while recording
- * (60 times a second, more on high refresh screens). Only the level meter subscribes to
- * this store, and it is told only when what it shows changes: the whole percent or the
- * talking badge.
+ * It changes many times a second, and in the state of the whole studio each change had all of it drawn
+ * again. Only the level meter subscribes to this store, and it is told only when what it shows changes:
+ * the whole percent or the talking badge.
  */
 export interface LevelSnapshot {
   /** Mic level, 0..1. */

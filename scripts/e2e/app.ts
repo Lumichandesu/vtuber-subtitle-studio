@@ -2,48 +2,36 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { startProgram, type RunningProgram } from '../../tests/program';
 import type { Page } from './cdp';
 
-export interface RunningApp {
-  base: string;
-  port: number;
-  dir: string;
-  stop(): Promise<void>;
-}
-
 /** Runs the server of the repo at `root` with its own settings folder. */
-export async function startApp(root: string, settings: Record<string, unknown> = {}, port = 18890): Promise<RunningApp> {
+export async function startApp(root: string, settings: Record<string, unknown> = {}, port = 18890): Promise<RunningProgram> {
+  // Up to 1.0.7 the server was a script for Bun. Kept so that a new version can be compared with those.
+  const script = path.join(root, 'src-server', 'server.ts');
+  if (!fs.existsSync(script)) return startProgram({ root, cwd: root, settings, env: { PORT: String(port) } });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vss-app-'));
-  fs.writeFileSync(path.join(dir, 'vtuber_config.json'), JSON.stringify(settings));
-  const log = fs.openSync(path.join(dir, 'server.log'), 'w');
-  const proc = Bun.spawn(['bun', path.join(root, 'src-server', 'server.ts')], {
-    cwd: root,
-    env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: path.join(dir, 'vtuber_config.json'), VSS_KEY_FILE: path.join(dir, 'vtuber_keys.json') },
-    stdout: log,
-    stderr: log,
-  });
-  // The server writes the port it really got next to its settings (before 1.0.6: next to where it runs).
-  const written = [dir, root].map((folder) => path.join(folder, 'active_port.txt'));
-  for (const file of written) fs.rmSync(file, { force: true });
+  const config = path.join(dir, 'vtuber_config.json');
+  fs.writeFileSync(config, JSON.stringify(settings));
+  const proc = Bun.spawn(['bun', script], { cwd: root, env: { ...process.env, PORT: String(port), VSS_CONFIG_PATH: config, VSS_KEY_FILE: path.join(dir, 'vtuber_keys.json') }, stdout: 'ignore', stderr: 'inherit' });
+  const file = path.join(dir, 'active_port.txt');
   for (let i = 0; i < 200; i++) {
-    for (const p of written.map((file) => (fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf-8')) : 0))) {
-      if (!p) continue;
-      const ok = await fetch(`http://127.0.0.1:${p}/ping`).then((r) => r.ok, () => false);
-      if (ok) {
-        return {
-          base: `http://127.0.0.1:${p}`,
-          port: p,
-          dir,
-          stop: async () => {
-            proc.kill();
-            await proc.exited;
-          },
-        };
-      }
+    const p = fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf-8')) : 0;
+    if (p && (await fetch(`http://127.0.0.1:${p}/ping`).then((r) => r.ok, () => false))) {
+      return { base: `http://127.0.0.1:${p}`, port: p, dir, log: () => '', stop: async () => { proc.kill(); await proc.exited; } };
     }
     await Bun.sleep(50);
   }
-  throw new Error(`the server did not start: ${fs.readFileSync(path.join(dir, 'server.log'), 'utf-8')}`);
+  throw new Error('the server did not start');
+}
+
+/** The flags the program at `root` starts its browser with, so that a measurement runs under the same ones. */
+export function browserFlags(root: string): string[] {
+  const source = path.join(root, 'src-server', 'src', 'windows.rs');
+  // Up to 1.0.7 they were in the C# launcher.
+  if (!fs.existsSync(source)) return ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+  const list = /const BROWSER_FLAGS: &\[&str\] = &\[([\s\S]*?)\];/.exec(fs.readFileSync(source, 'utf-8'))![1];
+  return [...list.matchAll(/^\s*"(--[^"]+)"/gm)].map((m) => m[1]);
 }
 
 /** Presses the first visible button, tab or link whose text holds `text`, with a real mouse click. */
